@@ -5550,7 +5550,8 @@ function fR2(i){
       let m=e("fence_panel",a.x+dx*t,a.z+dz*t,alongX?0:ts,{seed:seed+k,posts:k===v-1?"both":"left"},0,{noCol:!0});
       m.scale.x=g;
     }
-    // 围栏只保留网片外观，玩家边界统一由 physics.bounds 控制
+    i.col(Math.min(a.x,b.x)-.05,0,Math.min(a.z,b.z)-.05,Math.max(a.x,b.x)+.05,2.4,Math.max(a.z,b.z)+.05,"metal");
+    i.col(Math.min(a.x,b.x)-.3,0,Math.min(a.z,b.z)-.3,Math.max(a.x,b.x)+.3,7,Math.max(a.z,b.z)+.3,"metal",{playerOnly:!0});
   }
   // 环绕布局：北 z=-30（再向南收 2 米）；
   // 南 z=31（再向北收 2 米）、西 x=-40 回到道闸闸杆对齐线。
@@ -6552,7 +6553,36 @@ errors ${window.__errors.length}${window.__errors.length?`
         min:{x:wx0-.5,y:0,z:wz0-2.7},max:{x:wx0+.5,y:1.5,z:wz0+2.7},
         surface:"metal",tag:"crane_wheel",noNav:false,bulletOnly:false,playerOnly:false
       });
-      boxesByLevel[2]=localBoxes.map(boxW).concat(backdropBoxes.filter(function(b){return b.tag!=="crane"})).concat(craneWheelBoxes);
+      // 舷梯可走面：视觉舷梯 (31.4,1.25,-38.5)→(32.55,13,-51.5) 原本没有任何碰撞，
+      // 玩家一踩就掉进水里。这里按踏板逐级补 AABB（每级 0.273m < 0.42m 抬腿高度），
+      // 再从码头边缘补一段过渡台阶接到梯底平台，最后在梯顶补一块落脚平台。
+      var gangBoxes=[];
+      function gStep(x0,z0,x1,z1,y0,y1,n,halfW,zHalf){
+        var dz=(z1-z0)/n, dx=(x1-x0)/n, dy=(y1-y0)/n;
+        for(var gi=0;gi<n;gi++){
+          var cx=x0+dx*(gi+.5), cz=z0+dz*(gi+.5), ty=y0+dy*(gi+1);
+          gangBoxes.push({
+            min:{x:cx-halfW,y:ty-.9,z:cz-zHalf},max:{x:cx+halfW,y:ty,z:cz+zHalf},
+            surface:"metal",tag:"gangway",noNav:false,bulletOnly:false,playerOnly:false
+          });
+        }
+      }
+      // 过渡台阶：码头地面 y=0 → 梯底平台 y=1.25（沿 x 方向，z 向加宽到 3.2m，
+      // 保证玩家从码头任意角度走过来都能踩到，不会跨过岸沿踩空）
+      gStep(28.95,-38.1,31.25,-38.1,0.02,1.25,12,.62,1.6);
+      // 梯底平台（视觉已有钢板，补碰撞）
+      gangBoxes.push({min:{x:30.8,y:.45,z:-39.6},max:{x:33.2,y:1.25,z:-36.3},surface:"metal",tag:"gangway",noNav:false,bulletOnly:false,playerOnly:false});
+      // 舷梯 43 级踏板
+      gStep(32.2,-38.5,32.2,-51.5,1.25,13,118,1.0,.065);
+      // 梯子两侧挡边：下梯时玩家会短暂离地前冲，防止被侧向推挤滑出踏面掉海
+      gangBoxes.push({min:{x:31.0,y:.5,z:-51.75},max:{x:31.16,y:13.6,z:-38.35},surface:"metal",tag:"gangway",noNav:false,bulletOnly:false,playerOnly:false});
+      gangBoxes.push({min:{x:33.04,y:.5,z:-51.75},max:{x:33.2,y:13.6,z:-38.35},surface:"metal",tag:"gangway",noNav:false,bulletOnly:false,playerOnly:false});
+      // 梯顶平台：只铺在最后一级之后再往外一点，顶面与最后一级齐平，不遮挡上梯
+      gangBoxes.push({min:{x:31.2,y:12.2,z:-52.55},max:{x:32.95,y:13,z:-51.55},surface:"metal",tag:"gangway",noNav:false,bulletOnly:false,playerOnly:false});
+      // 梯顶尽头挡板：防止玩家一路向船尾走出平台掉进海里
+      gangBoxes.push({min:{x:31.2,y:13,z:-52.72},max:{x:32.95,y:14.5,z:-52.55},surface:"metal",tag:"gangway",noNav:false,bulletOnly:false,playerOnly:false});
+
+      boxesByLevel[2]=localBoxes.map(boxW).concat(backdropBoxes.filter(function(b){return b.tag!=="crane"})).concat(craneWheelBoxes).concat(gangBoxes);
       G.scene.add(root);root.visible=false;
       window.__mapsReady=true;
       window.__map2Pos={spawn:data.playerStart.pos,extraction:ex,relays:data.objectives.map(function(o){return {id:o.id,x:+o.pos.x.toFixed(2),y:+o.pos.y.toFixed(2),z:+o.pos.z.toFixed(2)}}),enemies:data.enemySpawns.map(function(e){return {type:e.type,x:+e.pos.x.toFixed(2),y:+e.pos.y.toFixed(2),z:+e.pos.z.toFixed(2)}})};
@@ -6562,11 +6592,13 @@ errors ${window.__errors.length}${window.__errors.length?`
     }).catch(function(e){window.__LM.stage2=0;window.__mapErr=String(e&&e.stack||e);G.game.menus.show("title")});
 
     function shiftCrane(n){
-    // 第二关恢复起重机，整体北移到堆场北侧空档，避免压住仓库和撤离道路。
+    // 吊车位移必须按关卡区分：第一关留在原位（碰撞盒就在原位），
+    // 第二关才整体北移到堆场北侧空档，避免压住仓库和撤离道路。
+    var z=n===2?-12:0;
     try{
       var c=G.backdrop&&G.backdrop.crane, sp=G.backdrop&&G.backdrop.spreader;
-      if(c){c.visible=true;c.position.x=0;c.position.z=-12}
-      if(sp){sp.visible=true;sp.position.z=-12}
+      if(c){c.visible=true;c.position.x=0;c.position.z=z}
+      if(sp){sp.visible=true;sp.position.z=z}
     }catch(e){}
   }
   function applyMap(n,silent){
