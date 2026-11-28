@@ -6459,6 +6459,8 @@ errors ${window.__errors.length}${window.__errors.length?`
       root.add(b2.staticRoot);root.add(b2.dynRoot);
       var w4={x:-8,y:0,z:-9},l4=inv(w4.x,w4.z);
       BASE.relay4=b2.place("relay_node",l4.x,l4.z,w4.y,{seed:91},0);
+      BASE.relay4.userData.noMerge=!0;
+      b2.dynRoot.attach(BASE.relay4);
       var cratePos=[{x:-11,z:-12},{x:-10,z:-6},{x:-5,z:-12},{x:-5,z:-6},{x:-8,z:-13},{x:-8,z:-5}];
       cratePos.forEach(function(c,i){
         var lp=inv(c.x,c.z);
@@ -6487,8 +6489,8 @@ errors ${window.__errors.length}${window.__errors.length?`
       objList.push({id:"relay_d",label:"丁号中继 · 主控",zone:"control",pos:worldPos(BASE.relay4),object:BASE.relay4,kind:"relay"});
       // 中继重新布点：仓库外三处拉开距离，落点均经导航网格验证可站立
       var moveRelay={
-        relay_a:{x:18,z:-20},
-        relay_c:{x:-21,z:9},
+        relay_a:{x:24,z:-12},
+        relay_c:{x:-34,z:-8},
         relay_d:{x:-8,z:-17.5}
       };
       Object.keys(moveRelay).forEach(function(id){
@@ -6535,7 +6537,13 @@ errors ${window.__errors.length}${window.__errors.length?`
           {pos:{x:8,y:1.8,z:17},look:{x:20,y:1.6,z:10}}
         ],
         skylights:L2.skylights,shedLights:L2.shedLights,vantage:L2.vantage,
-        groundSurfaceAt:L2.groundSurfaceAt,update:L2.update,stats:L2.stats,placed:L2.placed
+        groundSurfaceAt:L2.groundSurfaceAt,
+        update:function(dt){
+          var r=L2.update?L2.update.apply(null,arguments):undefined;
+          for(var ui=0;ui<b2.updaters.length;ui++)b2.updaters[ui](dt);
+          return r;
+        },
+        stats:L2.stats,placed:L2.placed
       });
       maps[2]=data;
       boxesByLevel[2]=localBoxes.map(boxW).concat(backdropBoxes.filter(function(b){return b.tag!=="crane"}));
