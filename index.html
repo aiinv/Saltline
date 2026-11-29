@@ -6701,6 +6701,9 @@ errors ${window.__errors.length}${window.__errors.length?`
       origBoxes.length=0;
       for(var i=0;i<target.length;i++)origBoxes.push(target[i]);
       G.physics.build&&G.physics.build();
+      // 关卡边界：第一关是港口陆地（东至 x=40 即岸线），第二关船体甲板延伸到 x≈50，
+      // 若不单独放宽 max.x，玩家每帧会被 clamp 在 x<=39.6，右舷半圈永远走不到。
+      if(G.physics.bounds){if(!applyMap._ox)applyMap._ox=G.physics.bounds.max.x;G.physics.bounds.max.x=(n===2?56:applyMap._ox);}
       if(n===2)chooseSpawn(); // 必须等物理盒切换后再用 nav 选可站立出生点
       if(maps[1]&&maps[1].root)maps[1].root.visible=(n===1);
       if(maps[2]&&maps[2].root)maps[2].root.visible=(n===2);
