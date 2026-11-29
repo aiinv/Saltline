@@ -6743,7 +6743,7 @@ errors ${window.__errors.length}${window.__errors.length?`
         p.pos.set(b.position.x,-0.68,b.position.z+0.2);p.vel.set(0,0,0);p.onGround=true;
       }
       DRV.off={x:p.pos.x-b.position.x,z:p.pos.z-b.position.z};
-      label('驾驶小艇中　方向键移动　F 停船',true);
+      label('驾驶中 · 点击停船',true,1);
     }
     function stopBoat(){
       var G=window.__G,p=G&&G.player;
@@ -6751,16 +6751,18 @@ errors ${window.__errors.length}${window.__errors.length?`
       var sp=p?shoreSpot(p):null;
       if(sp&&p){
         p.pos.set(sp.x,sp.y,sp.z);p.vel.set(0,0,0);p.onGround=true;
-        label('已靠岸下船　按 F 再上船',false);
-      }else label('已停船　按 F 继续驾驶',false);
+        label(null,false);
+      }else label(null,false);
     }
     function boatTick(G,p,dt){
       var b=DRV.boat,box=DRV.boatBox;
       if(!b)return;
       if(!p.alive||!G.game||G.game.state!=='playing'){DRV.vx=0;DRV.vz=0;return}
-      var k=DRV.keys;
-      var f=(k.ArrowUp?1:0)-(k.ArrowDown?1:0);
-      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0);
+      var k=DRV.keys,mv=G.input&&G.input.move;
+      var f=(k.ArrowUp?1:0)-(k.ArrowDown?1:0)+(mv?mv.y:0);
+      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+(mv?mv.x:0);
+      f=Math.max(-1,Math.min(1,f));sd=Math.max(-1,Math.min(1,sd));
+      if(Math.abs(f)<.08)f=0;if(Math.abs(sd)<.08)sd=0;
       var fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);
       var rx=Math.cos(p.yaw),rz=-Math.sin(p.yaw);
       var spd=f<0?BBACK:BFWD;
@@ -6814,26 +6816,55 @@ errors ${window.__errors.length}${window.__errors.length?`
       if(!DRV.base)DRV.base=out.map(function(o){return {b:o.b,x0:o.x0,z0:o.z0,x1:o.x1,z1:o.z1}});
       return out;
     }
-    function label(t,show){
-      if(!DRV.hint){
-        var d=document.createElement('div');
-        d.style.cssText='position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:60;padding:7px 16px;border-radius:999px;background:rgba(9,13,17,.74);color:#e9eff5;font:500 14px/1.2 system-ui,-apple-system,sans-serif;letter-spacing:.02em;border:1px solid rgba(255,255,255,.16);pointer-events:none;opacity:0;transition:opacity .18s';
-        document.body.appendChild(d);DRV.hint=d;
-      }
-      if(t===DRV.txt&&show===DRV.show)return;
-      if(t!=null)DRV.hint.textContent=t;
+    // 底部可点击驾驶按钮：手机直接点，桌面点或按 F 都行
+    function buildHint(){
+      if(document.getElementById('drv-style'))return;
+      var st=document.createElement('style');
+      st.id='drv-style';
+      st.textContent=
+        '#drv-btn{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:60;'+
+        'padding:10px 22px;border-radius:999px;background:rgba(9,13,17,.78);color:#e9eff5;'+
+        'font:600 14px/1.15 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;'+
+        'letter-spacing:.03em;border:1px solid rgba(255,255,255,.22);box-shadow:0 4px 18px rgba(0,0,0,.4);'+
+        'cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;white-space:nowrap;'+
+        'opacity:0;pointer-events:none;transition:opacity .18s,background .18s,border-color .18s,color .18s}'+
+        '#drv-btn[data-on="1"]{background:rgba(255,179,71,.3);border-color:rgba(255,179,71,.92);color:#ffdcaa}'+
+        '#drv-btn:active{transform:translateX(-50%) scale(.96)}'+
+        '@media (pointer:coarse){#drv-btn{bottom:calc(112px + env(safe-area-inset-bottom));'+
+        'padding:13px 22px;font-size:15px}}';
+      document.head.appendChild(st);
+      var d=document.createElement('button');
+      d.id='drv-btn';d.type='button';
+      d.setAttribute('data-on','0');
+      d.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation()},{passive:false});
+      d.addEventListener('touchstart',function(e){e.stopPropagation()},{passive:true});
+      d.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();tap();});
+      document.body.appendChild(d);DRV.hint=d;
+    }
+    function label(t,show,on){
+      if(!DRV.hint)buildHint();
+      if(t!=null&&DRV.hint.textContent!==t)DRV.hint.textContent=t;
       DRV.hint.style.opacity=show?'1':'0';
-      DRV.txt=t;DRV.show=show;
+      DRV.hint.style.pointerEvents=show?'auto':'none';
+      var flag=on?'1':'0';
+      if(DRV.hint.getAttribute('data-on')!==flag)DRV.hint.setAttribute('data-on',flag);
+    }
+    function tap(){
+      var G=window.__G,p=G&&G.player;
+      if(!p||!G.game||G.game.state!=='playing')return;
+      if(DRV.on){if(DRV.mode==='boat')stopBoat();else exit();return}
+      if(nearBoat(p.pos))enterBoat();
+      else if(inShip(p.pos))enter();
     }
     function enter(){
       var G=window.__G;if(!G)return;
       var sh=G.backdrop&&G.backdrop.ship;if(!sh)return;
       DRV.ship=sh;DRV.boxes=collect(G);DRV.vx=0;DRV.vz=0;DRV.on=true;DRV.mode='ship';
-      label('驾驶中　方向键移动　F 停船',true);
+      label('驾驶中 · 点击停船',true,1);
     }
     function exit(){
       DRV.on=false;DRV.vx=0;DRV.vz=0;DRV.keys={};
-      label('已停船　按 F 继续驾驶',false);
+      label(null,false);
     }
     function reset(){
       if(DRV.on){DRV.on=false;DRV.mode=null}
@@ -6887,8 +6918,8 @@ errors ${window.__errors.length}${window.__errors.length?`
       if(!G||!p||!G.physics)return;
       if(!DRV.on){
         var playing=G.game&&G.game.state==='playing';
-        if(playing&&nearBoat(p.pos))label('按 F 驾驶撤离小艇',true);
-        else if(playing&&inShip(p.pos))label('按 F 驾驶撤离艇',true);
+        if(playing&&nearBoat(p.pos))label('驾驶小艇',true,0);
+        else if(playing&&inShip(p.pos))label('驾驶撤离艇',true,0);
         else label(null,false);
         return;
       }
@@ -6897,9 +6928,11 @@ errors ${window.__errors.length}${window.__errors.length?`
         if(DRV.ship&&(!G.game||G.game.state!=='playing')){DRV.vx=0;DRV.vz=0;return}
         exit();return;
       }
-      var k=DRV.keys;
-      var f=(k.ArrowDown?1:0)-(k.ArrowUp?1:0);
-      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0);
+      var k=DRV.keys,mv=G.input&&G.input.move;
+      var f=(k.ArrowDown?1:0)-(k.ArrowUp?1:0)-(mv?mv.y:0);
+      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+(mv?mv.x:0);
+      f=Math.max(-1,Math.min(1,f));sd=Math.max(-1,Math.min(1,sd));
+      if(Math.abs(f)<.08)f=0;if(Math.abs(sd)<.08)sd=0;
       var tvz=f>0?f*BACK:f*FWD, tvx=sd*SIDE;
       var a=Math.min(1,dt*ACC);
       DRV.vx+=(tvx-DRV.vx)*a;DRV.vz+=(tvz-DRV.vz)*a;
@@ -6918,7 +6951,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       p.pos.x+=dx;p.pos.z+=dz;
       if(p.lastSafe){p.lastSafe.x+=dx;p.lastSafe.z+=dz}
     }
-    DRV.reset=reset;DRV.enter=enter;DRV.exit=exit;DRV.enterBoat=enterBoat;DRV.stopBoat=stopBoat;DRV.nearBoat=nearBoat;
+    DRV.reset=reset;DRV.enter=enter;DRV.exit=exit;DRV.enterBoat=enterBoat;DRV.stopBoat=stopBoat;DRV.nearBoat=nearBoat;DRV.tap=tap;DRV.label=label;
     requestAnimationFrame(frame);
     window.__DRIVE=DRV;
   })();
