@@ -6955,6 +6955,141 @@ errors ${window.__errors.length}${window.__errors.length?`
     requestAnimationFrame(frame);
     window.__DRIVE=DRV;
   })();
+  /* ================= v35 玩家下半身 =================
+     原本第一人称只有 viewmodel 的手臂与枪，低头看不到自己的身体。
+     这里补一套跟随玩家位置/朝向的下半身：腰胯 + 左右腿（大腿/小腿/靴子），
+     行走时前后摆动、奔跑幅度加大、下蹲弯膝、腾空收腿，让"低头看自己"成立。
+
+     坐标约定：root 原点在脚底，+y 向上，-z 为身体正前方（与相机朝向一致）。
+     几个坑记在这里，避免以后又踩：
+     1) 相机在 1.68m、髋在 0.885m，只有低头到接近竖直才看得到下半身——这是几何必然
+        （站地上往下 45° 看到的是 1.7m 外的地面），不是没生效。
+     2) 髋部若整体前移到身体前方 0.3m，小腿在屏幕上会翻到膝盖上方（远处物体 dz/dy 变化更快），
+        整条腿看起来倒着长。髋位必须压在相机垂线附近。
+     3) 圆柱腿的顶面会正对镜头，变成两个白圆盘——每个髋/膝关节都加一颗同色球盖住。
+     4) 站立/下蹲的髋膝角度用两段 IK 反解，脚才踩得住地面；直接手调角度会浮空或陷进地里。 */
+  (function(){
+    var THREE=G&&G.THREE;if(!THREE||!G.scene)return;
+    function mk(c,r,m,e){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,emissive:e||0x000000,emissiveIntensity:.8})}
+    // 这套材质的颜色要按"线性值"给：引擎没开 ColorManagement，材质色当成线性值再用，
+    // 光照大约再乘 3 倍，所以 0x272c32 这种"看起来很深"的灰实际会渲染成浅灰。
+    // 想要视觉上的中深灰（sRGB≈0.4），这里得写 0x0a0c0e 这一档。
+    var fabric=mk(0x13171a,.95,.03,0x000000);   // 战术裤
+    var gear  =mk(0x0a0d10,.76,.16,0x000000);   // 护板 / 护膝
+    var boot  =mk(0x1c2126,.72,.10,0x000000);   // 靴身（比裤子亮，低头时靠它当锚点）
+    var sole  =mk(0x2b3138,.80,.04,0x000000);   // 靴底 / 靴口，最亮的一圈
+
+    var root=new THREE.Group();root.name="player-lower-body";G.scene.add(root);
+    var body=new THREE.Group();root.add(body);   // 下蹲时腰胯整体下沉
+
+    function add(geo,m,x,y,z,parent,sc){
+      var mesh=new THREE.Mesh(geo,m);
+      mesh.position.set(x,y,z);
+      if(sc)mesh.scale.set(sc[0],sc[1],sc[2]==null?sc[0]:sc[2]);
+      mesh.castShadow=true;mesh.receiveShadow=true;
+      (parent||body).add(mesh);return mesh;
+    }
+
+    // ---- 胯部：只放一个小球把两条大腿的接头堵住。
+    // 不能做腰腹 + 腰带：腰在眼下方只有 0.6m，做到 0.36m 宽角半径就有 16°，
+    // 而膝盖只在 10° 左右，低头时整个腰部顶面会把腿全挡住（只剩一大块圆盘）。
+    add(new THREE.SphereGeometry(.058,16,12),fabric,0,.862,-.010,body,[1.45,1.05,1.15]);
+
+    // ---- 腿：两段 IK（髋→膝→踝），保证站立与下蹲时靴底都贴在地面
+    var L1=.42,L2=.38,ANK_F=.320,ANK_D=.725,HIP_X=.120,HIP_Y=.850;
+    function ik(dh){
+      var fx=ANK_F,fy=ANK_D-dh;                    // 脚踝相对髋的位置：向前量 / 向下量
+      var d=Math.sqrt(fx*fx+fy*fy);
+      d=Math.min(d,(L1+L2)*.995);d=Math.max(d,.34);
+      var b=Math.atan2(fx,fy);
+      var A=Math.acos(Math.max(-1,Math.min(1,(L1*L1+d*d-L2*L2)/(2*L1*d))));
+      var th=b+A;                                  // 大腿前倾角
+      var kx=Math.sin(th)*L1,ky=Math.cos(th)*L1;
+      var sh=Math.atan2(fx-kx,fy-ky);              // 小腿前倾角
+      return{hip:th,knee:sh-th,shin:sh};
+    }
+    var REST=ik(0);
+
+    var legs=[],i;
+    for(i=0;i<2;i++){
+      var sx=i?1:-1;
+      var hip=new THREE.Group();hip.position.set(sx*HIP_X,HIP_Y,0);body.add(hip);
+      hip.rotation.z=sx*.05;                                                   // 轻微外八：脚比髋略宽，低头时两腿分得开
+      add(new THREE.SphereGeometry(.078,14,10),fabric,0,0,0,hip);              // 髋关节球（盖住圆柱顶面）
+      add(new THREE.CylinderGeometry(.078,.066,L1,14),fabric,0,-L1/2,0,hip);
+      add(new THREE.BoxGeometry(.112,.150,.094),gear,0,-.238,-.050,hip);       // 大腿护板
+      var knee=new THREE.Group();knee.position.set(0,-L1,0);hip.add(knee);
+      add(new THREE.SphereGeometry(.066,14,10),fabric,0,0,0,knee);             // 膝关节球
+      add(new THREE.BoxGeometry(.104,.072,.080),gear,0,-.004,-.042,knee);      // 护膝
+      add(new THREE.CylinderGeometry(.062,.052,L2,14),fabric,0,-L2/2,0,knee);
+      var bootG=new THREE.Group();bootG.position.set(0,-L2,0);knee.add(bootG);
+      add(new THREE.BoxGeometry(.140,.150,.250),boot,0,-.050,-.052,bootG);     // 靴筒
+      add(new THREE.BoxGeometry(.152,.048,.292),sole,0,-.100,-.052,bootG);     // 靴底
+      add(new THREE.BoxGeometry(.116,.100,.108),gear,0,-.012,.052,bootG);      // 护踝
+      add(new THREE.BoxGeometry(.146,.050,.170),sole,0,.012,-.045,bootG);      // 靴口（俯视时这一圈最显眼）
+      hip.rotation.x=REST.hip;knee.rotation.x=REST.knee;bootG.rotation.x=-REST.shin;
+      legs.push({hip:hip,knee:knee,boot:bootG});
+    }
+
+    var cur=[REST.hip,REST.hip,0,0],phase=0,last=0;
+    var fwd=new THREE.Vector3();
+    function c01(v){return v<0?0:v>1?1:v}
+    function tick(now){
+      requestAnimationFrame(tick);
+      var p=G.player,st=G.game&&G.game.state;
+      var vis=!!(p&&(st==="playing"||st==="paused")&&p.alive!==false);
+      if(root.visible!==vis)root.visible=vis;
+      if(!vis){last=now;return}
+      var dt=(now-last)/1000;last=now;
+      if(!(dt>0)||dt>.08)dt=.016;
+
+      G.camera.getWorldDirection(fwd);
+      var yaw=Math.atan2(-fwd.x,-fwd.z);
+
+      // 下蹲：髋下沉，髋膝角度用 IK 重解，脚不离地
+      var cc=p.crouching?1:0;
+      cur[2]+=(cc-cur[2])*Math.min(1,dt*9);
+      var dh=.30*cur[2];
+      body.position.y=-dh;
+      var pose=ik(dh);
+
+      var v=p.vel||{x:0,y:0,z:0};
+      var sp=Math.hypot(v.x||0,v.z||0);
+      phase+=sp*dt*3.1;                       // 步频随速度
+      var amp=c01(sp/4.2);
+      var swing=.50*amp;
+      var hL=pose.hip+Math.sin(phase)*swing, hR=pose.hip-Math.sin(phase)*swing;
+      // 后摆那条腿屈膝抬脚，前摆那条腿伸直
+      var kL=pose.knee-Math.max(0,-Math.sin(phase-.5))*1.05*amp;
+      var kR=pose.knee-Math.max(0, Math.sin(phase-.5))*1.05*amp;
+
+      // 腾空：收腿
+      var air=(p.onGround===false&&((v.y||0)>.2))?1:0;
+      cur[3]+=(air-cur[3])*Math.min(1,dt*8);
+      var ar=cur[3];
+      hL+=.20*ar;hR+=.10*ar;kL-=.45*ar;kR-=.30*ar;
+
+      cur[0]+=(hL-cur[0])*Math.min(1,dt*16);
+      cur[1]+=(hR-cur[1])*Math.min(1,dt*16);
+      legs[0].hip.rotation.x=cur[0];
+      legs[1].hip.rotation.x=cur[1];
+      legs[0].knee.rotation.x=kL;
+      legs[1].knee.rotation.x=kR;
+      legs[0].boot.rotation.x=-pose.shin;
+      legs[1].boot.rotation.x=-pose.shin;
+
+      // 髋部随步子轻微下沉、扭动
+      // 身体不能往前挪：腰在眼下方 0.6m、脚在 1.6m，同样的前移量对腰的角位移是脚的 2.6 倍，
+      // 一旦前移超过几厘米，低头时脚就会跑到腰上面去（腿"倒着长"）。
+      var yy=yaw+Math.sin(phase)*.030*amp;
+      root.rotation.y=yy;
+      root.position.x=p.pos.x;
+      root.position.z=p.pos.z;
+      root.position.y=p.pos.y-Math.abs(Math.sin(phase*2))*.016*amp;
+    }
+    requestAnimationFrame(tick);
+  })();
+
   function shiftCrane(n){
     // 吊车位移必须按关卡区分：第一关留在原位（碰撞盒就在原位），
     // 第二关才整体北移到堆场北侧空档，避免压住仓库和撤离道路。
