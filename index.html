@@ -7017,12 +7017,40 @@ errors ${window.__errors.length}${window.__errors.length?`
       });
     },400);
 
+    // 进入第二关自动捕获鼠标：
+    // 点击“进入下一关/关卡卡片”本身就是一个用户手势，必须在同一个 click 任务里
+    // 发 requestPointerLock，浏览器才接受；否则进关后还得再点一次画面才能转视角。
+    function autoLock(){
+      try{
+        if(curMap!==2)return;
+        var I=G&&G.input;
+        if(!I||!I.requestLock||I.touch||I.locked)return;
+        I.requestLock();
+        // 浏览器可能拒绝捕获（刚按 Esc 解锁后的冷却期、窗口无焦点等）。
+        // 失败后引擎会自动退化成“拖拽视角”，并可能重复设置；
+        // 这里在 1.6 秒内做几次校正，把它保持在锁定模式——
+        // 玩家再点一下画面就能正常捕获，不会莫名其妙变成拖动视角。
+        var tries=0;
+        (function guard(){
+          setTimeout(function(){
+            try{
+              if(curMap!==2)return;
+              var I2=G&&G.input;
+              if(!I2||I2.touch||I2.locked)return;
+              if(I2.mode!=="lock")I2.mode="lock";
+              if(++tries<4)guard();
+            }catch(e){}
+          },400);
+        })();
+      }catch(e){}
+    }
     document.addEventListener("click",function(ev){
       var card=ev.target.closest("[data-level]");
       if(card){
         ev.preventDefault();ev.stopPropagation();
         if(!window.__mapsReady)return;
         applyMap(+(card.dataset.level||1));
+        autoLock();
         G.game.menus.show("none");G.game.start({});return;
       }
       var act=ev.target.closest("[data-act]");if(!act)return;
@@ -7033,7 +7061,7 @@ errors ${window.__errors.length}${window.__errors.length?`
         else if(k==="backtitle")G.game.menus.show("title");
         else{
           if(!window.__mapsReady||curMap>=2)return;
-          applyMap(2);G.game.menus.show("none");G.game.start({skipIntro:true});
+          applyMap(2);autoLock();G.game.menus.show("none");G.game.start({skipIntro:true});
         }
       }
     },true);
