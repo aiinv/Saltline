@@ -6689,13 +6689,118 @@ errors ${window.__errors.length}${window.__errors.length?`
      船上所有碰撞盒按船区 AABB 归组，与视觉同步平移，玩家随船同行。 */
   (function(){
     if(window.__DRIVE)return;
-    var DRV={on:false,vx:0,vz:0,ship:null,boxes:null,base:null,keys:{},hint:null,txt:null,show:null};
+    var DRV={on:false,mode:null,vx:0,vz:0,ship:null,boxes:null,base:null,keys:{},hint:null,txt:null,show:null,
+             boat:null,boatBox:null,b0:null,off:null};
     var FWD=9.0,BACK=6.0,SIDE=5.0,ACC=3.2;
+    var BFWD=7.2,BBACK=4.2,BSIDE=4.6,BACC=2.6;
     function inShip(p){
       if(!p)return false;
       var G=window.__G,sh=G&&G.backdrop&&G.backdrop.ship;
       var x=p.x-(sh?sh.position.x:0),z=p.z-(sh?sh.position.z:0);
       return p.y>12.3&&p.y<26.6&&x>32.2&&x<50.4&&z>-69.6&&z<-50.2;
+    }
+    // ---------- 第一关撤离小艇 ----------
+    function findBoatBox(G){
+      if(DRV.boatBox)return DRV.boatBox;   // 盒会随船移动，首次定位后固定引用
+      var cs=(G.backdrop&&G.backdrop.colliders)||[];
+      for(var i=0;i<cs.length;i++){
+        var c=cs[i];
+        if(!c||!c.min||!c.max)continue;
+        var w=c.max.x-c.min.x,d=c.max.z-c.min.z;
+        if(c.min.y<-1.2&&c.max.y<-0.4&&w<4.5&&d>6&&d<8.5)return c;
+      }
+      return null;
+    }
+    function nearBoat(p){
+      var G=window.__G,b=G&&G.backdrop&&G.backdrop.boat;
+      if(!b||!p)return false;
+      var dx=p.x-b.position.x,dz=p.z-b.position.z;
+      return p.y>-2.9&&p.y<1.9&&dx*dx+dz*dz<30;
+    }
+    function shoreSpot(p){
+      var G=window.__G;if(!G||!G.physics||!G.physics.groundHeight)return null;
+      for(var r=1.8;r<=3.7;r+=0.9){
+        for(var i=0;i<8;i++){
+          var a=i*Math.PI/4,x=p.pos.x+Math.cos(a)*r,z=p.pos.z+Math.sin(a)*r;
+          var g;try{g=G.physics.groundHeight(x,z,p.pos.y+1.2)}catch(e){continue}
+          if(typeof g==='number'&&isFinite(g)&&g>-0.45&&g<1.2)return {x:x,y:g+0.06,z:z};
+        }
+      }
+      return null;
+    }
+    function enterBoat(){
+      var G=window.__G;if(!G)return;
+      var b=G.backdrop&&G.backdrop.boat;if(!b)return;
+      var box=DRV.boatBox||findBoatBox(G),p=G.player;
+      DRV.boat=b;DRV.boatBox=box;DRV.mode='boat';DRV.on=true;DRV.vx=0;DRV.vz=0;
+      if(!DRV.b0){
+        DRV.b0={x:b.position.x,z:b.position.z,ry:b.rotation.y,
+                hw:box?(box.max.x-box.min.x)/2:1.28,
+                hl:box?(box.max.z-box.min.z)/2:3.6};
+      }
+      // 玩家还在岸上就搬上船（站在船甲板盒顶 y=-0.7）
+      if(Math.abs(p.pos.y+0.7)>0.4){
+        p.pos.set(b.position.x,-0.68,b.position.z+0.2);p.vel.set(0,0,0);p.onGround=true;
+      }
+      DRV.off={x:p.pos.x-b.position.x,z:p.pos.z-b.position.z};
+      label('驾驶小艇中　方向键移动　F 停船',true);
+    }
+    function stopBoat(){
+      var G=window.__G,p=G&&G.player;
+      DRV.on=false;DRV.mode=null;DRV.vx=0;DRV.vz=0;DRV.keys={};
+      var sp=p?shoreSpot(p):null;
+      if(sp&&p){
+        p.pos.set(sp.x,sp.y,sp.z);p.vel.set(0,0,0);p.onGround=true;
+        label('已靠岸下船　按 F 再上船',false);
+      }else label('已停船　按 F 继续驾驶',false);
+    }
+    function boatTick(G,p,dt){
+      var b=DRV.boat,box=DRV.boatBox;
+      if(!b)return;
+      if(!p.alive||!G.game||G.game.state!=='playing'){DRV.vx=0;DRV.vz=0;return}
+      var k=DRV.keys;
+      var f=(k.ArrowUp?1:0)-(k.ArrowDown?1:0);
+      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0);
+      var fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);
+      var rx=Math.cos(p.yaw),rz=-Math.sin(p.yaw);
+      var spd=f<0?BBACK:BFWD;
+      var tvx=(fx*f*spd)+(rx*sd*BSIDE);
+      var tvz=(fz*f*spd)+(rz*sd*BSIDE);
+      var a=Math.min(1,dt*BACC);
+      DRV.vx+=(tvx-DRV.vx)*a;DRV.vz+=(tvz-DRV.vz)*a;
+      if(Math.abs(DRV.vx)<.03)DRV.vx=0;
+      if(Math.abs(DRV.vz)<.03)DRV.vz=0;
+      var dx=DRV.vx*dt,dz=DRV.vz*dt;
+      if(!dx&&!dz){
+        p.pos.y=-0.68;p.vel.set(0,0,0);p.onGround=true;
+        if(p.lastSafe){p.lastSafe.x=p.pos.x;p.lastSafe.z=p.pos.z;p.lastSafe.y=p.pos.y}
+        return;
+      }
+      var nx=Math.max(-900,Math.min(900,b.position.x+dx));
+      var nz=Math.max(-900,Math.min(900,b.position.z+dz));
+      dx=nx-b.position.x;dz=nz-b.position.z;
+      if(!dx&&!dz){DRV.vx=0;DRV.vz=0;return}
+      b.position.x=nx;b.position.z=nz;
+      // 船头（局部 -x）朝行进方向
+      var tgt=Math.atan2(dz,-dx),cur=b.rotation.y;
+      var df=((tgt-cur+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
+      var step=df*Math.min(1,dt*2.6);
+      if(step){
+        b.rotation.y=cur+step;
+        var c=Math.cos(step),s=Math.sin(step),ox=DRV.off.x,oz=DRV.off.z;
+        DRV.off.x=ox*c+oz*s;DRV.off.z=-ox*s+oz*c;
+      }
+      if(box&&DRV.b0){
+        var rel=b.rotation.y-DRV.b0.ry;
+        var ca=Math.abs(Math.cos(rel)),sa=Math.abs(Math.sin(rel));
+        var hx=DRV.b0.hw*ca+DRV.b0.hl*sa,hz=DRV.b0.hw*sa+DRV.b0.hl*ca;
+        box.min.x=b.position.x-hx;box.max.x=b.position.x+hx;
+        box.min.z=b.position.z-hz;box.max.z=b.position.z+hz;
+      }
+      p.pos.x=b.position.x+DRV.off.x;
+      p.pos.z=b.position.z+DRV.off.z;
+      p.pos.y=-0.68;p.vel.set(0,0,0);p.onGround=true;
+      if(p.lastSafe){p.lastSafe.x=p.pos.x;p.lastSafe.z=p.pos.z;p.lastSafe.y=p.pos.y}
     }
     function collect(G){
       var out=[],bs=(G.physics&&G.physics.boxes)||[];
@@ -6723,7 +6828,7 @@ errors ${window.__errors.length}${window.__errors.length?`
     function enter(){
       var G=window.__G;if(!G)return;
       var sh=G.backdrop&&G.backdrop.ship;if(!sh)return;
-      DRV.ship=sh;DRV.boxes=collect(G);DRV.vx=0;DRV.vz=0;DRV.on=true;
+      DRV.ship=sh;DRV.boxes=collect(G);DRV.vx=0;DRV.vz=0;DRV.on=true;DRV.mode='ship';
       label('驾驶中　方向键移动　F 停船',true);
     }
     function exit(){
@@ -6731,7 +6836,15 @@ errors ${window.__errors.length}${window.__errors.length?`
       label('已停船　按 F 继续驾驶',false);
     }
     function reset(){
-      if(DRV.on)exit();
+      if(DRV.on){DRV.on=false;DRV.mode=null}
+      try{label(null,false)}catch(e){}
+      if(DRV.boat&&DRV.b0){
+        DRV.boat.position.x=DRV.b0.x;DRV.boat.position.z=DRV.b0.z;DRV.boat.rotation.y=DRV.b0.ry;
+        if(DRV.boatBox){
+          DRV.boatBox.min.x=DRV.b0.x-DRV.b0.hw;DRV.boatBox.max.x=DRV.b0.x+DRV.b0.hw;
+          DRV.boatBox.min.z=DRV.b0.z-DRV.b0.hl;DRV.boatBox.max.z=DRV.b0.z+DRV.b0.hl;
+        }
+      }
       if(DRV.ship){DRV.ship.position.x=0;DRV.ship.position.z=0}
       if(DRV.base)for(var i=0;i<DRV.base.length;i++){
         var o=DRV.base[i],b=o.b;
@@ -6743,8 +6856,15 @@ errors ${window.__errors.length}${window.__errors.length?`
       var G=window.__G,p=G&&G.player;
       if(!p)return;
       if(e.code==='KeyF'&&!e.repeat){
-        if(DRV.on){e.preventDefault();e.stopImmediatePropagation();exit();return}
-        if(inShip(p.pos)&&G.game&&G.game.state==='playing'){
+        if(DRV.on){
+          e.preventDefault();e.stopImmediatePropagation();
+          if(DRV.mode==='boat')stopBoat(); else exit();
+          return;
+        }
+        var playing=G.game&&G.game.state==='playing';
+        if(playing&&nearBoat(p.pos)){
+          e.preventDefault();e.stopImmediatePropagation();enterBoat();
+        }else if(playing&&inShip(p.pos)){
           e.preventDefault();e.stopImmediatePropagation();enter();
         }
         return;
@@ -6766,10 +6886,13 @@ errors ${window.__errors.length}${window.__errors.length?`
       var G=window.__G,p=G&&G.player;
       if(!G||!p||!G.physics)return;
       if(!DRV.on){
-        if(inShip(p.pos)&&G.game&&G.game.state==='playing')label('按 F 驾驶撤离艇',true);
+        var playing=G.game&&G.game.state==='playing';
+        if(playing&&nearBoat(p.pos))label('按 F 驾驶撤离小艇',true);
+        else if(playing&&inShip(p.pos))label('按 F 驾驶撤离艇',true);
         else label(null,false);
         return;
       }
+      if(DRV.mode==='boat'){boatTick(G,p,dt);return}
       if(!DRV.ship||!p.alive||!inShip(p.pos)||!G.game||G.game.state!=='playing'){
         if(DRV.ship&&(!G.game||G.game.state!=='playing')){DRV.vx=0;DRV.vz=0;return}
         exit();return;
@@ -6795,7 +6918,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       p.pos.x+=dx;p.pos.z+=dz;
       if(p.lastSafe){p.lastSafe.x+=dx;p.lastSafe.z+=dz}
     }
-    DRV.reset=reset;DRV.enter=enter;DRV.exit=exit;
+    DRV.reset=reset;DRV.enter=enter;DRV.exit=exit;DRV.enterBoat=enterBoat;DRV.stopBoat=stopBoat;DRV.nearBoat=nearBoat;
     requestAnimationFrame(frame);
     window.__DRIVE=DRV;
   })();
