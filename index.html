@@ -6294,7 +6294,7 @@ vObjP = position; vONrm = normal; vWNrm = normalize(mat3(modelMatrix) * normal);
     </section>
 
     <section class="m-screen m-card m-dead" data-s="dead" aria-label="信号中断">
-      <div class="m-k">突击队员倒下</div>
+      <div class="m-k" data-f="dead-cause">护送任务失败</div>
       <h2 class="m-h">信号中断</h2>
       <dl class="m-stats"><div><dt>生存时间</dt><dd data-f="dead-time">00:00</dd></div><div><dt>已切断中继</dt><dd data-f="dead-relays">0/3</dd></div></dl>
       <div class="m-actions col"><button class="btn primary" data-act="retry">重试</button></div>
@@ -6348,7 +6348,7 @@ vObjP = position; vONrm = normal; vWNrm = normalize(mat3(modelMatrix) * normal);
     </div>
 
     <div class="loc-card" aria-hidden="true"><i></i><b>盐线港区 · 四号泊位 · ${new Date().toTimeString().slice(0,5)}</b><span>盐线突击小队 · 单兵行动，无人支援</span></div>
-  `,t.appendChild(s);let o=U=>s.querySelector(U),r=U=>[...s.querySelectorAll(U)],a=o(".panel"),l=o(".loc-card"),c=U=>s.querySelector(`[data-f="${U}"]`),u=o("#s-sens"),h=o("#s-vol"),f=o("#s-fov"),p="none",d=null;function v(U){if((!U||U==="sens")&&(i.input.sensitivity=n.sens),(!U||U==="invertY")&&(i.input.invertY=n.invertY),!U||U==="volume")try{i.audio&&i.audio.setVolume&&i.audio.setVolume(n.volume)}catch(T){console.error(T)}if((!U||U==="fov")&&i.player&&i.player.setFov&&i.player.setFov(n.fov),U==="quality"||!U&&n.quality!=="auto"&&!i.params.shot&&!i.params.q&&n.quality!==(i.quality&&i.quality.name)){let T=Pr[n.quality];if(T)try{i.render&&i.render.setQuality?i.render.setQuality({...T}):i.quality={...T}}catch(D){console.error("[game] setQuality failed",D)}}}function g(){let U=n.quality==="auto"?i.quality&&i.quality.name:n.quality;for(let D of r(".seg button"))D.setAttribute("aria-pressed",String(D.dataset.q===U));u.value=n.sens,h.value=Math.round(n.volume*100),f.value=n.fov,o('[data-o="sens"]').textContent=n.sens.toFixed(2)+"\xD7",o('[data-o="vol"]').textContent=Math.round(n.volume*100)+"%",o('[data-o="fov"]').textContent=Math.round(n.fov)+"\xB0";let T=o('[data-act="invert"]');T.setAttribute("aria-pressed",String(n.invertY)),T.querySelector("span").textContent=n.invertY?"开启":"关闭",c("qnote").textContent=n.quality==="auto"?`已根据设备自动选择画质（${({low:"低",medium:"中",high:"高",ultra:"极高"})[U]||"默认"}），运行不流畅时可降低画质。`:"画质设置立即生效；阴影和反射需要片刻重新生成。"}u.addEventListener("input",()=>{n.sens=+u.value,v("sens"),g(),Wf(n)}),h.addEventListener("input",()=>{n.volume=+h.value/100,v("volume"),g(),Wf(n)}),f.addEventListener("input",()=>{n.fov=+f.value,v("fov"),g(),Wf(n)});let x=o('[data-row="fs"]'),y=o("#fs-t"),b=()=>document.fullscreenElement||document.webkitFullscreenElement||null,m=document.getElementById("app")||document.documentElement;m&&(m.requestFullscreen||m.webkitRequestFullscreen)&&document.fullscreenEnabled!==!1&&document.webkitFullscreenEnabled!==!1||(x.hidden=!0);function _(){y.textContent="当前环境不支持全屏"}function M(){try{if(b()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}let U=(m.requestFullscreen||m.webkitRequestFullscreen).call(m);U&&U.catch&&U.catch(_)}catch{_()}}let E=()=>{y.textContent=b()?"退出全屏":"进入全屏"};document.addEventListener("fullscreenchange",E),document.addEventListener("webkitfullscreenchange",E);function w(U){d=document.activeElement,a.hidden=!1,s.classList.add("panel-open"),z(U||"settings");try{a.focus({preventScroll:!0})}catch{}}function S(){return a.hidden?!1:(a.hidden=!0,s.classList.remove("panel-open"),d&&d.focus&&s.contains(d)?d.focus():H(),!0)}function z(U){for(let T of r(".tab"))T.setAttribute("aria-selected",String(T.dataset.tab===U));for(let T of r(".panel-b"))T.hidden=T.dataset.pane!==U}function H(){let U=s.querySelector(`.m-screen[data-s="${p}"] .btn.primary`);if(U)try{U.focus({preventScroll:!0})}catch{}}s.addEventListener("click",U=>{let T=U.target.closest("button");if(!T||!s.contains(T))return;if(i.events.emit("ui:click",{}),T.dataset.q){n.quality=T.dataset.q,v("quality"),g(),Wf(n);return}if(T.dataset.tab){z(T.dataset.tab);return}let D=T.dataset.act;D==="about"?w("about"):D==="settings"?w("settings"):D==="controls"?w("controls"):D==="close-panel"?S():D==="invert"?(n.invertY=!n.invertY,v("invertY"),g(),Wf(n)):D==="fullscreen"?M():D&&e[D]&&e[D](U)}),s.addEventListener("mouseover",U=>{let T=U.target.closest("button");T&&U.relatedTarget&&!T.contains(U.relatedTarget)&&i.events.emit("ui:hover",{})}),s.addEventListener("keydown",U=>{if(U.code==="Escape"&&!a.hidden&&(S(),U.stopPropagation(),U.preventDefault()),U.code==="Tab"&&!a.hidden){let T=[...a.querySelectorAll("button, input")].filter(G=>G.offsetParent!==null);if(!T.length)return;let D=T[0],C=T[T.length-1];U.shiftKey&&document.activeElement===D?(C.focus(),U.preventDefault()):!U.shiftKey&&document.activeElement===C&&(D.focus(),U.preventDefault())}});let O=U=>(U=Math.max(0,Math.floor(U)),String(Math.floor(U/60)).padStart(2,"0")+":"+String(U%60).padStart(2,"0")),q={root:s,settings:n,fmtTime:O,get screen(){return p},get panelOpen(){return!a.hidden},closePanel:S,show(U){U!==p&&(p=U,s.dataset.screen=U,S(),s.classList.toggle("open",U!=="none"),U!=="none"?(g(),setTimeout(H,30)):document.activeElement&&s.contains(document.activeElement)&&document.activeElement.blur())},locationCard(U){l.classList.toggle("on",!!U)},setLookMode(U){c("lookmode").textContent=U||""},setDead({time:U,relays:T,total:D}){c("dead-time").textContent=O(U),c("dead-relays").textContent=`${T}/${D}`},setDebrief({time:U,accuracy:T,kills:D,retries:C,rating:G}){c("time").textContent=O(U),c("acc").textContent=T==null?"\u2014":Math.round(T*100)+"%",c("kills").textContent=String(D),c("retries").textContent=String(C),c("rating").textContent=G},applySettings:v};return g(),q}var Yi={introSeconds:3.5,retryIntroSeconds:1.3,interactRange:2.2,interactFacing:.45,cutSeconds:10,patrol:{gull:2,hound:1},waves:[{gull:3,hound:1},{gull:3,hound:2},{gull:4,hound:3}],maxAlive:18,spawnStagger:.85,spawnFar:18,pursuitEvery:7,pursuitMinAlive:4,pursuitExtra:5,titleSpeed:1.15,titleFov:50},jC=["北方","东北方","东方","东南方","南方","西南方","西方","西北方"],_l={intro:"盐线队员，这里是指挥中心。港区主控已封锁泊位。切断堆场、仓库、码头的三处中继。",contact:"你已被发现！空中有机械飞鸥，地面有机械猎犬。消灭它们。",cut:["第一处中继已断开。敌方已察觉，机械守卫正在赶来。","第二处中继已断开。敌方正全力围攻，小心应对。"],all:"三处中继全部断开！撤离艇在码头南端的舷梯旁，快撤！",low:"伤势严重！找掩体躲避，稍作恢复。",done:"盐线队员已登船，港区封锁解除。干得漂亮！"};function mM(i){let e=i.render&&i.render.post||{},t=typeof e.saturation=="number"?e.saturation:1,n=i.player,s=i.level,o=i.hud,r=i.input,a=(P,V,...Y)=>{try{if(P&&typeof P[V]=="function")return P[V](...Y)}catch(L){console.error(`[game] ${V} threw`,L)}},l=pM(i,{deploy(){a(i.audio,"resume"),r.requestLock(),U({})},resume(){j(!0)},restart(){a(i.audio,"resume"),r.requestLock(),c.retries++,U({quick:!0,keepRetries:!0})},retry(){a(i.audio,"resume"),r.requestLock(),c.retries++,U({quick:!0,keepRetries:!0})},redeploy(){a(i.audio,"resume"),r.requestLock(),U({quick:!0})}});l.applySettings();let c={time:0,retries:0,relays:[],cut:0,allCut:!1,queue:[],waveHot:0,alertT:0,pursuitT:0,pursuitLeft:0,contactSaid:!1,lowSaid:!1,extractHint:0,intensity:.15,used:new Map},u=0,h=Yi.introSeconds,f=!1,p=!1,d=0,v=0,g=!1,x="",y=.8,b=new W,m=new W,A=()=>s&&s.objectives||[],_={state:"title",flow:Yi,run:c,menus:l,start(P={}){U({skipIntro:!!P.skipIntro,quick:!!P.quick})},pause(){G()},resume(){j(!1)},update:B,debugCut(){let P=c.relays.find(V=>!V.cut);P&&me(P)}};function M(P){let V=_.state;P!==V&&(_.state=P,u=0,i.events.emit("game:state",{state:P,prev:V}))}let E={pos:[],look:[],len:1,t:0};function w(){let P=s&&s.cinematicPath||[];if(E.pos=P.map(Y=>new W(...Y.pos)),E.look=P.map(Y=>new W(...Y.look)),E.pos.length<2){let Y=s&&s.playerStart&&s.playerStart.pos||new W;E.pos=[new W(Y.x,2.2,Y.z),new W(Y.x+8,2,Y.z)],E.look=[new W(Y.x+30,2.5,Y.z-2),new W(Y.x+40,3,Y.z-2)]}let V=0;for(let Y=1;Y<E.pos.length;Y++)V+=E.pos[Y].distanceTo(E.pos[Y-1]);E.len=Math.max(V,4)}function S(P,V,Y){let L=P.length-1,Z=Zn(V,0,1)*L,J=Math.min(L-1,Math.floor(Z)),oe=Z-J,fe=P[Math.max(0,J-1)],le=P[J],R=P[J+1],I=P[Math.min(L,J+2)],se=oe*oe,ae=se*oe,k=(ce,ve,_e,Te)=>.5*(2*ve+(-ce+_e)*oe+(2*ce-5*ve+4*_e-Te)*se+(-ce+3*ve-3*_e+Te)*ae);return Y.set(k(fe.x,le.x,R.x,I.x),k(fe.y,le.y,R.y,I.y),k(fe.z,le.z,R.z,I.z))}function z(P){let V=Math.max(26,E.len/Yi.titleSpeed);E.t+=P,E.t>=V&&(E.t=0);let Y=E.t/V,L=Y*Y*(3-2*Y)*.25+Y*.75,Z=i.camera,J=i.time.t;S(E.pos,L,b),S(E.look,L,m),b.x+=Math.sin(J*.31)*.05,b.y+=Math.sin(J*.43+1.7)*.035,b.z+=Math.sin(J*.27+.6)*.05,m.y+=Math.sin(J*.19)*.12,m.x+=Math.sin(J*.13+2)*.2,Z.position.copy(b),Z.lookAt(m),Z.rotation.z+=Math.sin(J*.21)*.006,!i.params.fov&&Math.abs(Z.fov-Yi.titleFov)>.01&&(Z.fov=Yi.titleFov,Z.updateProjectionMatrix()),e.fade=Math.max(1-sl(0,1.8,E.t),sl(V-1.6,V,E.t))}function H(){a(i.enemies,"clear"),a(i.fx,"clear"),a(i.combat,"reset"),a(i.weapon,"reset"),c.time=0,c.cut=0,c.allCut=!1,c.queue.length=0,c.waveHot=0,c.alertT=0,c.pursuitT=0,c.pursuitLeft=0,c.contactSaid=!1,c.lowSaid=!1,c.extractHint=0,c.used.clear(),c.relays=A().map((P,V)=>{let Y=(/([a-z0-9])$/i.exec(String(P.id||""))||[0,String.fromCharCode(65+V)])[1].toUpperCase();return O(P,"live"),{o:P,id:P.id||"relay_"+V,short:Y,t:0,cut:!1,cutting:!1}}),n.reset(s.playerStart),o.reset&&o.reset(),e.saturation=t,e.flash=0,q(),o.setRelays&&o.setRelays(0,c.relays.length),ie()}function O(P,V){try{let Y=P&&P.object&&P.object.userData;Y&&typeof Y.setState=="function"&&Y.setState(V)}catch(Y){console.error("[game] relay setState threw",Y)}}function q(){if(!o.setMarkers)return;let P=c.relays.filter(V=>!V.cut).map(V=>({id:V.id,short:V.short,label:V.o.label||"中继 "+V.short,pos:V.o.pos,kind:"relay"}));c.allCut&&s.extraction&&P.push({id:"extract",short:"撤离",label:"撤离艇",pos:s.extraction.pos,kind:"extract"}),o.setMarkers(P)}function U({skipIntro:P=!1,quick:V=!1,keepRetries:Y=!1}={}){if(Y||(c.retries=0),l.show("none"),l.locationCard(!1),a(i.audio,"setPaused",!1),H(),a(i.weapon,"setVisible",!0),g=!1,P){e.fade=0,T();return}h=V?Yi.retryIntroSeconds:Yi.introSeconds,f=V,p=V,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),o.show(!1),e.fade=1,a(i.audio,"setIntensity",.15),M("intro")}function T(){n.enabled=!0,o.show(!0),r.setGameplay&&r.setGameplay(!0),o.setObjective(D()),M("playing"),C(!0)}function D(){if(c.allCut)return"前往撤离艇";let P=c.relays.length-c.cut;return c.cut===0?"切断"+c.relays.length+"处上行中继":P===1?"切断最后一处中继":`切断剩余 ${P} 处中继`}function C(P){let V=r.describeMode?r.describeMode():"";l.setLookMode(V),!(!P&&V===x)&&(x=V,_.state==="playing"&&(r.mode==="drag"||r.mode==="lock"&&!r.locked&&!i.params.shot&&!i.params.autostart)?o.message(V,r.mode==="drag"?7:4):_.state==="playing"&&r.locked&&o.message("",0))}r.onModeChange&&r.onModeChange(()=>C(!1)),i.events.on("input:lock",P=>{if(P.locked){g=!0,C(!1);return}_.state==="playing"&&g&&G(),g=!1}),document.addEventListener("visibilitychange",()=>{document.hidden&&_.state==="playing"&&G()}),addEventListener("keydown",P=>{_.state!=="title"||l.panelOpen||P.code!=="Enter"&&P.code!=="NumpadEnter"||P.target&&P.target.tagName==="BUTTON"||(a(i.audio,"resume"),r.requestLock(),U({}))});function G(){_.state==="playing"&&(r.setGameplay&&r.setGameplay(!1),r.exitLock(),a(i.audio,"setPaused",!0),l.setLookMode(r.mode==="drag"?r.describeMode():r.touch?"":"继续游戏后将重新捕获鼠标。"),o.show(!1),l.show("paused"),d=.35,M("paused"))}function j(P){_.state==="paused"&&(l.show("none"),a(i.audio,"setPaused",!1),o.show(!0),r.setGameplay&&r.setGameplay(!0),g=!1,r.requestLock(),M("playing"),setTimeout(()=>C(!0),700))}function N(P){let V=P==="gull"?"air":"ground",Y=s&&s.enemySpawns||[],L=Y.filter(Z=>Z.type===V);return L.length?L:Y}function Q(P,{minDist:V=Yi.spawnFar,from:Y=n.pos,preferHidden:L=!0}={}){let Z=N(P),J=null,oe=-1e9;for(let le of Z){let R=Math.hypot(le.pos.x-Y.x,le.pos.z-Y.z),I=i.rng()*1.5;if(I+=R>=V?2+Math.min(1,(R-V)/30)*.5:-(V-R)/4,L){b.copy(le.pos),b.y+=P==="gull"?0:1;let ae=!0;try{ae=i.physics.lineOfSight(b,n.eye)}catch{}ae||(I+=2.5)}let se=c.used.get(le);se!==void 0&&c.time-se<6&&(I-=3),I>oe&&(oe=I,J=le)}let fe=new W;if(J){c.used.set(J,c.time),fe.copy(J.pos);let le=(i.rng()-.5)*2.4,R=(i.rng()-.5)*2.4,I=P==="gull";try{I||(I=i.physics.nav.isWalkable(fe.x+le,fe.z+R))}catch{I=!1}I&&(fe.x+=le,fe.z+=R)}else{let le=i.rng()*Math.PI*2;fe.set(Zn(Y.x+Math.cos(le)*26,-34,26),0,Zn(Y.z+Math.sin(le)*26,-26,24))}return P==="gull"&&fe.y<2.5&&(fe.y=6+i.rng()*3),fe}function K(P,V,Y){let L=null;try{L=i.enemies.spawn(P,V,Y)}catch(Z){console.error("[game] enemies.spawn threw",Z)}return L}function ie(){let P=s.playerStart&&s.playerStart.pos||n.pos;for(let V of["gull","hound"])for(let Y=0;Y<Yi.patrol[V];Y++)K(V,Q(V,{minDist:32,from:P,preferHidden:!0}),{state:"patrol"});A().forEach(R=>{let p=R.pos;for(let sd=0;sd<2;sd++){let sg=sd?1:-1,avoid=R.id==="relay_a"&&sd===0,isD=R.id==="relay_d",hx=isD?p.x+(sd?3.4:-3.4):p.x+sg*2.8,hz=isD?p.z-1:(R.id==="relay_a"?p.z-.5:R.id==="relay_c"?(sd?p.z+1:p.z-1):p.z+2.2),gy=p.y+3.5+sd*.8;try{if(!i.physics.nav.isWalkable(hx,hz)){let ok=!1;for(let rr=.6;rr<=4.5&&!ok;rr+=.6)for(let aa=0;aa<12;aa++){let tx=hx+Math.cos(aa*.5236)*rr,tz=hz+Math.sin(aa*.5236)*rr;if(i.physics.nav.isWalkable(tx,tz)){hx=tx;hz=tz;ok=!0;break}}}}catch(err){}let gh=K("hound",new W(hx,p.y,hz),{yaw:sg*.9,patrolLine:isD?[new W(hx,p.y,hz),new W(p.x+(sd?-1.5:1.5),p.y,hz)]:avoid?[new W(hx,p.y,hz),new W(hx,p.y,hz+1)]:R.id==="relay_c"&&sd?[new W(hx,p.y,hz),new W(hx,p.y,p.z)]:[new W(hx,p.y,hz),new W(hx,p.y,p.z-1.6)]});if(gh)gh.relayGuard=!0;K("gull",new W(p.x+sg*2.2,gy,p.z-1.6),{hover:gy,patrolRadius:.02,yaw:sg*.6})}})}function F(P){let V=Yi.waves[Math.min(P,Yi.waves.length-1)],Y=[];for(let oe=0;oe<V.gull;oe++)Y.push("gull");for(let oe=0;oe<V.hound;oe++)Y.splice(Math.min(Y.length,1+oe*2),0,"hound");let L=0,Z=0;Y.forEach((oe,fe)=>{let le=Q(oe);L+=le.x-n.pos.x,Z+=le.z-n.pos.z,c.queue.push({type:oe,pos:le,at:c.time+1.6+fe*Yi.spawnStagger})}),c.waveHot=30;let J=(Math.atan2(L,-Z)*180/Math.PI+360)%360;o.warn&&o.warn("发现敌情 · "+jC[Math.round(J/45)%8],3.4)}function X(P){let V=ne();for(let Y=0;Y<c.queue.length;Y++){let L=c.queue[Y];if(c.time<L.at)continue;if(V>=Yi.maxAlive){L.at=c.time+1;continue}if(!K(L.type,L.pos,{state:"alert",target:n.pos})&&!i.enemies.stub&&(L.tries=(L.tries||0)+1)<6){L.at=c.time+1.5;continue}c.queue.splice(Y,1),a(i.enemies,"alert",n.pos,60);break}if(c.allCut){if(c.pursuitT-=P,c.pursuitT<=0&&c.pursuitLeft>0&&!c.queue.length&&V<Yi.pursuitMinAlive){c.pursuitT=Yi.pursuitEvery,c.pursuitLeft--;let Y=i.rng()<.6?"gull":"hound";c.queue.push({type:Y,pos:Q(Y),at:c.time+.5})}c.pursuitT<=0&&(c.pursuitT=4,a(i.enemies,"alert",n.pos,90))}}function ne(){try{return i.enemies.aliveCount?i.enemies.aliveCount():i.enemies.list.filter(P=>P.alive).length}catch{return 0}}function re(P){let V=i.enemies&&i.enemies.list||[];for(let Y=0;Y<V.length;Y++){let L=V[Y];if(L&&L.alive&&L.pos&&Math.hypot(L.pos.x-n.pos.x,L.pos.z-n.pos.z)<P)return!0}return!1}i.events.on("enemy:alert",()=>{c.alertT=10,_.state==="playing"&&!c.contactSaid&&(c.contactSaid=!0,o.radio&&o.radio(_l.contact,3.2))}),i.events.on("player:hit",()=>{c.alertT=Math.max(c.alertT,8)}),i.events.on("player:rescued",()=>{_.state==="playing"&&o.message("已从水中获救",2.5)});function $(){let P=null,V=Yi.interactRange;for(let Y of c.relays){if(Y.cut)continue;let L=Y.o.pos.x-n.pos.x,Z=Y.o.pos.z-n.pos.z,J=Math.hypot(L,Z);J>V||Math.abs((Y.o.pos.y||0)-n.pos.y)>2.5||J>.9&&(L*n.forward.x+Z*n.forward.z)/(J*Math.max(.2,Math.hypot(n.forward.x,n.forward.z)))<Yi.interactFacing||(P=Y,V=J)}return P}function ue(P){let V=n.alive?$():null;for(let L of c.relays)L.cut||(L===V&&r.down("interact")?(L.cutting||(L.cutting=!0,O(L.o,"cutting")),L.t+=P/Yi.cutSeconds,i.events.emit("objective:progress",{id:L.id,t:Math.min(1,L.t)}),L.t>=1&&me(L)):L.t>0&&(L.t=Math.max(0,L.t-P*1.6),L.cutting&&(L.cutting=!1,O(L.o,"live"),i.events.emit("objective:progress",{id:L.id,t:0}))));V&&!V.cut?o.setPrompt&&o.setPrompt("切断中继 "+V.short,Fo(V.t)):o.setPrompt&&o.setPrompt(null);let Y=s.extraction;if(Y&&Y.pos){let L=Math.hypot(Y.pos.x-n.pos.x,Y.pos.z-n.pos.z),Z=L<(Y.radius||2.5)&&Math.abs(Y.pos.y-n.pos.y)<3.5;Z&&c.allCut&&n.alive?ee():Z&&!c.allCut&&c.extractHint<=0&&(c.extractHint=8,o.message("中继尚未断开，撤离艇无法在火力下接应",3.5)),c.extractHint=Math.max(0,c.extractHint-P)}}function me(P){P.cut=!0,P.cutting=!1,P.t=1,c.cut++,O(P.o,"cut");let V=c.relays.length;i.events.emit("objective:done",{id:P.id,index:c.cut,total:V}),o.setRelays&&o.setRelays(c.cut,V),o.setPrompt&&o.setPrompt(null),n.addShake(.18),F(c.cut-1),c.cut>=V?(c.allCut=!0,c.pursuitLeft=Yi.pursuitExtra,c.pursuitT=12,i.events.emit("objective:all",{}),o.radio&&o.radio(_l.all,4.5)):o.radio&&o.radio(_l.cut[Math.min(c.cut-1,_l.cut.length-1)],3.6),o.setObjective(D()),q()}i.events.on("player:dead",()=>{_.state!=="playing"&&_.state!=="paused"||(r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),o.clearRadio&&o.clearRadio(),l.setDead({time:c.time,relays:c.cut,total:c.relays.length}),M("dead"))});function ee(){n.invulnerable=!0,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),i.events.emit("extraction:reached",{}),o.clearRadio&&o.clearRadio(),o.radio&&o.radio(_l.done,2.2);let P=i.combat&&i.combat.stats||{shots:0,hits:0,kills:0},V=P.shots>0?Zn(P.hits/P.shots,0,1):null,Y=(c.time<270?2:c.time<400?1:0)+(V>=.5?2:V>=.3?1:0)+(c.retries===0?1:0),L=["险象环生","火力全开","稳扎稳打","干净利落","精准果断","完美突击"][Y];l.setDebrief({time:c.time,accuracy:V,kills:P.kills||0,retries:c.retries,rating:L}),M("complete")}function B(P){switch(u+=P,_.state){case"title":return z(P),!1;case"intro":return e.fade=1-sl(.25,Math.min(h,2.6),u),!f&&u>.5&&(f=!0,l.locationCard(!0)),!p&&u>1.3&&(p=!0,o.radio&&o.radio(_l.intro,4.2)),u>h-.6&&!o.root?.classList.contains("on")&&(o.show(!0),o.setObjective(D())),u>=h&&(l.locationCard(!1),e.fade=0,T()),!0;case"playing":{if(c.time+=P,e.fade=kn(e.fade||0,0,6,P),d>0&&(d-=P),r.pressed("pause"))return G(),!1;if(ue(P),_.state!=="playing")return!0;X(P),c.alertT=Math.max(0,c.alertT-P),c.waveHot=Math.max(0,c.waveHot-P);c.guardT=(c.guardT||0)-P;if(c.guardT<=0){c.guardT=2.5;for(let G0 of i.enemies.list)if(G0.alive&&G0.relayGuard&&G0.mode!=="engage"){G0.lastKnown.copy(n.pos);G0.mode="investigate";G0.modeT=12;}}let V=ne();c.waveHot>0&&V===0&&!c.queue.length&&c.waveHot<24&&(c.waveHot=0);let Y=c.allCut||c.queue.length||c.waveHot>0&&V>0?1:c.alertT>0||V>0&&re(26)?.6:.15;return Y!==c.intensity&&(c.intensity=Y,a(i.audio,"setIntensity",Y)),r.mode==="lock"&&!r.locked&&!r.touch&&!i.params.shot&&!i.params.autostart?(y-=P,y<=0&&(y=2,o.message(r.describeMode(),2.6))):y=.8,!c.lowSaid&&n.alive&&n.health<30&&(c.lowSaid=!0,o.radio&&o.radio(_l.low,3)),!0}case"paused":return d>0?d-=P:r.pressed("pause")&&(l.closePanel()||j(!1)),!1;case"dead":return e.saturation=kn(e.saturation??1,.12,2.2,P),e.fade=kn(e.fade||0,.55,1.4,P),u>1.5&&l.screen!=="dead"&&(l.show("dead"),a(i.audio,"setIntensity",.15)),!0;case"complete":return e.fade=kn(e.fade||0,.72,.9,P),e.saturation=kn(e.saturation??1,t*.7,1,P),u>3.3&&l.screen!=="complete"&&(l.show("complete"),a(i.audio,"setIntensity",.15)),!0}return!1}return w(),n.enabled=!1,o.show(!1),a(i.weapon,"setVisible",!1),r.setGameplay&&r.setGameplay(!1),a(i.audio,"setIntensity",.15),i.params.shot||i.params.autostart||l.show("title"),_}  /* ===== 人物下半身几何工厂 =====
+  `,t.appendChild(s);let o=U=>s.querySelector(U),r=U=>[...s.querySelectorAll(U)],a=o(".panel"),l=o(".loc-card"),c=U=>s.querySelector(`[data-f="${U}"]`),u=o("#s-sens"),h=o("#s-vol"),f=o("#s-fov"),p="none",d=null;function v(U){if((!U||U==="sens")&&(i.input.sensitivity=n.sens),(!U||U==="invertY")&&(i.input.invertY=n.invertY),!U||U==="volume")try{i.audio&&i.audio.setVolume&&i.audio.setVolume(n.volume)}catch(T){console.error(T)}if((!U||U==="fov")&&i.player&&i.player.setFov&&i.player.setFov(n.fov),U==="quality"||!U&&n.quality!=="auto"&&!i.params.shot&&!i.params.q&&n.quality!==(i.quality&&i.quality.name)){let T=Pr[n.quality];if(T)try{i.render&&i.render.setQuality?i.render.setQuality({...T}):i.quality={...T}}catch(D){console.error("[game] setQuality failed",D)}}}function g(){let U=n.quality==="auto"?i.quality&&i.quality.name:n.quality;for(let D of r(".seg button"))D.setAttribute("aria-pressed",String(D.dataset.q===U));u.value=n.sens,h.value=Math.round(n.volume*100),f.value=n.fov,o('[data-o="sens"]').textContent=n.sens.toFixed(2)+"\xD7",o('[data-o="vol"]').textContent=Math.round(n.volume*100)+"%",o('[data-o="fov"]').textContent=Math.round(n.fov)+"\xB0";let T=o('[data-act="invert"]');T.setAttribute("aria-pressed",String(n.invertY)),T.querySelector("span").textContent=n.invertY?"开启":"关闭",c("qnote").textContent=n.quality==="auto"?`已根据设备自动选择画质（${({low:"低",medium:"中",high:"高",ultra:"极高"})[U]||"默认"}），运行不流畅时可降低画质。`:"画质设置立即生效；阴影和反射需要片刻重新生成。"}u.addEventListener("input",()=>{n.sens=+u.value,v("sens"),g(),Wf(n)}),h.addEventListener("input",()=>{n.volume=+h.value/100,v("volume"),g(),Wf(n)}),f.addEventListener("input",()=>{n.fov=+f.value,v("fov"),g(),Wf(n)});let x=o('[data-row="fs"]'),y=o("#fs-t"),b=()=>document.fullscreenElement||document.webkitFullscreenElement||null,m=document.getElementById("app")||document.documentElement;m&&(m.requestFullscreen||m.webkitRequestFullscreen)&&document.fullscreenEnabled!==!1&&document.webkitFullscreenEnabled!==!1||(x.hidden=!0);function _(){y.textContent="当前环境不支持全屏"}function M(){try{if(b()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}let U=(m.requestFullscreen||m.webkitRequestFullscreen).call(m);U&&U.catch&&U.catch(_)}catch{_()}}let E=()=>{y.textContent=b()?"退出全屏":"进入全屏"};document.addEventListener("fullscreenchange",E),document.addEventListener("webkitfullscreenchange",E);function w(U){d=document.activeElement,a.hidden=!1,s.classList.add("panel-open"),z(U||"settings");try{a.focus({preventScroll:!0})}catch{}}function S(){return a.hidden?!1:(a.hidden=!0,s.classList.remove("panel-open"),d&&d.focus&&s.contains(d)?d.focus():H(),!0)}function z(U){for(let T of r(".tab"))T.setAttribute("aria-selected",String(T.dataset.tab===U));for(let T of r(".panel-b"))T.hidden=T.dataset.pane!==U}function H(){let U=s.querySelector(`.m-screen[data-s="${p}"] .btn.primary`);if(U)try{U.focus({preventScroll:!0})}catch{}}s.addEventListener("click",U=>{let T=U.target.closest("button");if(!T||!s.contains(T))return;if(i.events.emit("ui:click",{}),T.dataset.q){n.quality=T.dataset.q,v("quality"),g(),Wf(n);return}if(T.dataset.tab){z(T.dataset.tab);return}let D=T.dataset.act;D==="about"?w("about"):D==="settings"?w("settings"):D==="controls"?w("controls"):D==="close-panel"?S():D==="invert"?(n.invertY=!n.invertY,v("invertY"),g(),Wf(n)):D==="fullscreen"?M():D&&e[D]&&e[D](U)}),s.addEventListener("mouseover",U=>{let T=U.target.closest("button");T&&U.relatedTarget&&!T.contains(U.relatedTarget)&&i.events.emit("ui:hover",{})}),s.addEventListener("keydown",U=>{if(U.code==="Escape"&&!a.hidden&&(S(),U.stopPropagation(),U.preventDefault()),U.code==="Tab"&&!a.hidden){let T=[...a.querySelectorAll("button, input")].filter(G=>G.offsetParent!==null);if(!T.length)return;let D=T[0],C=T[T.length-1];U.shiftKey&&document.activeElement===D?(C.focus(),U.preventDefault()):!U.shiftKey&&document.activeElement===C&&(D.focus(),U.preventDefault())}});let O=U=>(U=Math.max(0,Math.floor(U)),String(Math.floor(U/60)).padStart(2,"0")+":"+String(U%60).padStart(2,"0")),q={root:s,settings:n,fmtTime:O,get screen(){return p},get panelOpen(){return!a.hidden},closePanel:S,show(U){U!==p&&(p=U,s.dataset.screen=U,S(),s.classList.toggle("open",U!=="none"),U!=="none"?(g(),setTimeout(H,30)):document.activeElement&&s.contains(document.activeElement)&&document.activeElement.blur())},locationCard(U){l.classList.toggle("on",!!U)},setLookMode(U){c("lookmode").textContent=U||""},setDead({time:U,relays:T,total:D}){c("dead-time").textContent=O(U),c("dead-relays").textContent=`${T}/${D}`},setDebrief({time:U,accuracy:T,kills:D,retries:C,rating:G}){c("time").textContent=O(U),c("acc").textContent=T==null?"\u2014":Math.round(T*100)+"%",c("kills").textContent=String(D),c("retries").textContent=String(C),c("rating").textContent=G},applySettings:v};return g(),q}var Yi={introSeconds:3.5,retryIntroSeconds:1.3,interactRange:2.2,interactFacing:.45,cutSeconds:10,patrol:{gull:2,hound:1},waves:[{gull:3,hound:1},{gull:3,hound:2},{gull:4,hound:3}],maxAlive:18,spawnStagger:.85,spawnFar:18,pursuitEvery:7,pursuitMinAlive:4,pursuitExtra:5,titleSpeed:1.15,titleFov:50},jC=["北方","东北方","东方","东南方","南方","西南方","西方","西北方"],_l={intro:"盐线队员，护送任务开始。港区主控已封锁泊位。切断中继，掩护搭档一起撤离。",contact:"你已被发现！空中有机械飞鸥，地面有机械猎犬。保护搭档，消灭它们。",cut:["第一处中继已断开。敌方已察觉，机械守卫正在赶来。","第二处中继已断开。敌方正全力围攻，小心应对。"],all:"中继全部断开！带上搭档撤向码头南端的舷梯，撤离艇在等你！",low:"伤势严重！找掩体躲避，稍作恢复，搭档也撑住。",done:"你和搭档已登船，护送任务完成。干得漂亮！"};function mM(i){let e=i.render&&i.render.post||{},t=typeof e.saturation=="number"?e.saturation:1,n=i.player,s=i.level,o=i.hud,r=i.input,a=(P,V,...Y)=>{try{if(P&&typeof P[V]=="function")return P[V](...Y)}catch(L){console.error(`[game] ${V} threw`,L)}},l=pM(i,{deploy(){a(i.audio,"resume"),r.requestLock(),U({})},resume(){j(!0)},restart(){a(i.audio,"resume"),r.requestLock(),c.retries++,U({quick:!0,keepRetries:!0})},retry(){a(i.audio,"resume"),r.requestLock(),c.retries++,U({quick:!0,keepRetries:!0})},redeploy(){a(i.audio,"resume"),r.requestLock(),U({quick:!0})}});l.applySettings();let c={time:0,retries:0,relays:[],cut:0,allCut:!1,queue:[],waveHot:0,alertT:0,pursuitT:0,pursuitLeft:0,contactSaid:!1,lowSaid:!1,extractHint:0,intensity:.15,used:new Map},u=0,h=Yi.introSeconds,f=!1,p=!1,d=0,v=0,g=!1,x="",y=.8,b=new W,m=new W,A=()=>s&&s.objectives||[],_={state:"title",flow:Yi,run:c,menus:l,start(P={}){U({skipIntro:!!P.skipIntro,quick:!!P.quick})},pause(){G()},resume(){j(!1)},update:B,debugCut(){let P=c.relays.find(V=>!V.cut);P&&me(P)}};function M(P){let V=_.state;P!==V&&(_.state=P,u=0,i.events.emit("game:state",{state:P,prev:V}))}let E={pos:[],look:[],len:1,t:0};function w(){let P=s&&s.cinematicPath||[];if(E.pos=P.map(Y=>new W(...Y.pos)),E.look=P.map(Y=>new W(...Y.look)),E.pos.length<2){let Y=s&&s.playerStart&&s.playerStart.pos||new W;E.pos=[new W(Y.x,2.2,Y.z),new W(Y.x+8,2,Y.z)],E.look=[new W(Y.x+30,2.5,Y.z-2),new W(Y.x+40,3,Y.z-2)]}let V=0;for(let Y=1;Y<E.pos.length;Y++)V+=E.pos[Y].distanceTo(E.pos[Y-1]);E.len=Math.max(V,4)}function S(P,V,Y){let L=P.length-1,Z=Zn(V,0,1)*L,J=Math.min(L-1,Math.floor(Z)),oe=Z-J,fe=P[Math.max(0,J-1)],le=P[J],R=P[J+1],I=P[Math.min(L,J+2)],se=oe*oe,ae=se*oe,k=(ce,ve,_e,Te)=>.5*(2*ve+(-ce+_e)*oe+(2*ce-5*ve+4*_e-Te)*se+(-ce+3*ve-3*_e+Te)*ae);return Y.set(k(fe.x,le.x,R.x,I.x),k(fe.y,le.y,R.y,I.y),k(fe.z,le.z,R.z,I.z))}function z(P){let V=Math.max(26,E.len/Yi.titleSpeed);E.t+=P,E.t>=V&&(E.t=0);let Y=E.t/V,L=Y*Y*(3-2*Y)*.25+Y*.75,Z=i.camera,J=i.time.t;S(E.pos,L,b),S(E.look,L,m),b.x+=Math.sin(J*.31)*.05,b.y+=Math.sin(J*.43+1.7)*.035,b.z+=Math.sin(J*.27+.6)*.05,m.y+=Math.sin(J*.19)*.12,m.x+=Math.sin(J*.13+2)*.2,Z.position.copy(b),Z.lookAt(m),Z.rotation.z+=Math.sin(J*.21)*.006,!i.params.fov&&Math.abs(Z.fov-Yi.titleFov)>.01&&(Z.fov=Yi.titleFov,Z.updateProjectionMatrix()),e.fade=Math.max(1-sl(0,1.8,E.t),sl(V-1.6,V,E.t))}function H(){a(i.enemies,"clear"),a(i.fx,"clear"),a(i.combat,"reset"),a(i.weapon,"reset"),c.time=0,c.cut=0,c.allCut=!1,c.queue.length=0,c.waveHot=0,c.alertT=0,c.pursuitT=0,c.pursuitLeft=0,c.contactSaid=!1,c.lowSaid=!1,c.extractHint=0,c.used.clear(),c.relays=A().map((P,V)=>{let Y=(/([a-z0-9])$/i.exec(String(P.id||""))||[0,String.fromCharCode(65+V)])[1].toUpperCase();return O(P,"live"),{o:P,id:P.id||"relay_"+V,short:Y,t:0,cut:!1,cutting:!1}}),n.reset(s.playerStart),o.reset&&o.reset(),e.saturation=t,e.flash=0,q(),o.setRelays&&o.setRelays(0,c.relays.length),ie()}function O(P,V){try{let Y=P&&P.object&&P.object.userData;Y&&typeof Y.setState=="function"&&Y.setState(V)}catch(Y){console.error("[game] relay setState threw",Y)}}function q(){if(!o.setMarkers)return;let P=c.relays.filter(V=>!V.cut).map(V=>({id:V.id,short:V.short,label:V.o.label||"中继 "+V.short,pos:V.o.pos,kind:"relay"}));c.allCut&&s.extraction&&P.push({id:"extract",short:"撤离",label:"撤离艇",pos:s.extraction.pos,kind:"extract"}),o.setMarkers(P)}function U({skipIntro:P=!1,quick:V=!1,keepRetries:Y=!1}={}){if(Y||(c.retries=0),l.show("none"),l.locationCard(!1),a(i.audio,"setPaused",!1),H(),a(i.weapon,"setVisible",!0),g=!1,P){e.fade=0,T();return}h=V?Yi.retryIntroSeconds:Yi.introSeconds,f=V,p=V,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),o.show(!1),e.fade=1,a(i.audio,"setIntensity",.15),M("intro")}function T(){n.enabled=!0,o.show(!0),r.setGameplay&&r.setGameplay(!0),o.setObjective(D()),M("playing"),C(!0)}function D(){if(c.allCut)return"护送搭档前往撤离艇";let P=c.relays.length-c.cut;if(window.__campaignLevel===2)return c.cut===0?"护送搭档 · 切断"+c.relays.length+"处中继":P===1?"护送搭档 · 切断最后一处中继":`护送搭档 · 切断剩余 ${P} 处中继`;return c.cut===0?"切断"+c.relays.length+"处上行中继":P===1?"切断最后一处中继":`切断剩余 ${P} 处中继`}function C(P){let V=r.describeMode?r.describeMode():"";l.setLookMode(V),!(!P&&V===x)&&(x=V,_.state==="playing"&&(r.mode==="drag"||r.mode==="lock"&&!r.locked&&!i.params.shot&&!i.params.autostart)?o.message(V,r.mode==="drag"?7:4):_.state==="playing"&&r.locked&&o.message("",0))}r.onModeChange&&r.onModeChange(()=>C(!1)),i.events.on("input:lock",P=>{if(P.locked){g=!0,C(!1);return}_.state==="playing"&&g&&G(),g=!1}),document.addEventListener("visibilitychange",()=>{document.hidden&&_.state==="playing"&&G()}),addEventListener("keydown",P=>{_.state!=="title"||l.panelOpen||P.code!=="Enter"&&P.code!=="NumpadEnter"||P.target&&P.target.tagName==="BUTTON"||(a(i.audio,"resume"),r.requestLock(),U({}))});function G(){_.state==="playing"&&(r.setGameplay&&r.setGameplay(!1),r.exitLock(),a(i.audio,"setPaused",!0),l.setLookMode(r.mode==="drag"?r.describeMode():r.touch?"":"继续游戏后将重新捕获鼠标。"),o.show(!1),l.show("paused"),d=.35,M("paused"))}function j(P){_.state==="paused"&&(l.show("none"),a(i.audio,"setPaused",!1),o.show(!0),r.setGameplay&&r.setGameplay(!0),g=!1,r.requestLock(),M("playing"),setTimeout(()=>C(!0),700))}function N(P){let V=P==="gull"?"air":"ground",Y=s&&s.enemySpawns||[],L=Y.filter(Z=>Z.type===V);return L.length?L:Y}function Q(P,{minDist:V=Yi.spawnFar,from:Y=n.pos,preferHidden:L=!0}={}){let Z=N(P),J=null,oe=-1e9;for(let le of Z){let R=Math.hypot(le.pos.x-Y.x,le.pos.z-Y.z),I=i.rng()*1.5;if(I+=R>=V?2+Math.min(1,(R-V)/30)*.5:-(V-R)/4,L){b.copy(le.pos),b.y+=P==="gull"?0:1;let ae=!0;try{ae=i.physics.lineOfSight(b,n.eye)}catch{}ae||(I+=2.5)}let se=c.used.get(le);se!==void 0&&c.time-se<6&&(I-=3),I>oe&&(oe=I,J=le)}let fe=new W;if(J){c.used.set(J,c.time),fe.copy(J.pos);let le=(i.rng()-.5)*2.4,R=(i.rng()-.5)*2.4,I=P==="gull";try{I||(I=i.physics.nav.isWalkable(fe.x+le,fe.z+R))}catch{I=!1}I&&(fe.x+=le,fe.z+=R)}else{let le=i.rng()*Math.PI*2;fe.set(Zn(Y.x+Math.cos(le)*26,-34,26),0,Zn(Y.z+Math.sin(le)*26,-26,24))}return P==="gull"&&fe.y<2.5&&(fe.y=6+i.rng()*3),fe}function K(P,V,Y){let L=null;try{L=i.enemies.spawn(P,V,Y)}catch(Z){console.error("[game] enemies.spawn threw",Z)}return L}function ie(){let P=s.playerStart&&s.playerStart.pos||n.pos;for(let V of["gull","hound"])for(let Y=0;Y<Yi.patrol[V];Y++)K(V,Q(V,{minDist:32,from:P,preferHidden:!0}),{state:"patrol"});A().forEach(R=>{let p=R.pos;for(let sd=0;sd<2;sd++){let sg=sd?1:-1,avoid=R.id==="relay_a"&&sd===0,isD=R.id==="relay_d",hx=isD?p.x+(sd?3.4:-3.4):p.x+sg*2.8,hz=isD?p.z-1:(R.id==="relay_a"?p.z-.5:R.id==="relay_c"?(sd?p.z+1:p.z-1):p.z+2.2),gy=p.y+3.5+sd*.8;try{if(!i.physics.nav.isWalkable(hx,hz)){let ok=!1;for(let rr=.6;rr<=4.5&&!ok;rr+=.6)for(let aa=0;aa<12;aa++){let tx=hx+Math.cos(aa*.5236)*rr,tz=hz+Math.sin(aa*.5236)*rr;if(i.physics.nav.isWalkable(tx,tz)){hx=tx;hz=tz;ok=!0;break}}}}catch(err){}let gh=K("hound",new W(hx,p.y,hz),{yaw:sg*.9,patrolLine:isD?[new W(hx,p.y,hz),new W(p.x+(sd?-1.5:1.5),p.y,hz)]:avoid?[new W(hx,p.y,hz),new W(hx,p.y,hz+1)]:R.id==="relay_c"&&sd?[new W(hx,p.y,hz),new W(hx,p.y,p.z)]:[new W(hx,p.y,hz),new W(hx,p.y,p.z-1.6)]});if(gh)gh.relayGuard=!0;K("gull",new W(p.x+sg*2.2,gy,p.z-1.6),{hover:gy,patrolRadius:.02,yaw:sg*.6})}})}function F(P){let V=Yi.waves[Math.min(P,Yi.waves.length-1)],Y=[];for(let oe=0;oe<V.gull;oe++)Y.push("gull");for(let oe=0;oe<V.hound;oe++)Y.splice(Math.min(Y.length,1+oe*2),0,"hound");let L=0,Z=0;Y.forEach((oe,fe)=>{let le=Q(oe);L+=le.x-n.pos.x,Z+=le.z-n.pos.z,c.queue.push({type:oe,pos:le,at:c.time+1.6+fe*Yi.spawnStagger})}),c.waveHot=30;let J=(Math.atan2(L,-Z)*180/Math.PI+360)%360;o.warn&&o.warn("发现敌情 · "+jC[Math.round(J/45)%8],3.4)}function X(P){let V=ne();for(let Y=0;Y<c.queue.length;Y++){let L=c.queue[Y];if(c.time<L.at)continue;if(V>=Yi.maxAlive){L.at=c.time+1;continue}if(!K(L.type,L.pos,{state:"alert",target:n.pos})&&!i.enemies.stub&&(L.tries=(L.tries||0)+1)<6){L.at=c.time+1.5;continue}c.queue.splice(Y,1),a(i.enemies,"alert",n.pos,60);break}if(c.allCut){if(c.pursuitT-=P,c.pursuitT<=0&&c.pursuitLeft>0&&!c.queue.length&&V<Yi.pursuitMinAlive){c.pursuitT=Yi.pursuitEvery,c.pursuitLeft--;let Y=i.rng()<.6?"gull":"hound";c.queue.push({type:Y,pos:Q(Y),at:c.time+.5})}c.pursuitT<=0&&(c.pursuitT=4,a(i.enemies,"alert",n.pos,90))}}function ne(){try{return i.enemies.aliveCount?i.enemies.aliveCount():i.enemies.list.filter(P=>P.alive).length}catch{return 0}}function re(P){let V=i.enemies&&i.enemies.list||[];for(let Y=0;Y<V.length;Y++){let L=V[Y];if(L&&L.alive&&L.pos&&Math.hypot(L.pos.x-n.pos.x,L.pos.z-n.pos.z)<P)return!0}return!1}i.events.on("enemy:alert",()=>{c.alertT=10,_.state==="playing"&&!c.contactSaid&&(c.contactSaid=!0,o.radio&&o.radio(_l.contact,3.2))}),i.events.on("player:hit",()=>{c.alertT=Math.max(c.alertT,8)}),i.events.on("player:rescued",()=>{_.state==="playing"&&o.message("已从水中获救",2.5)});function $(){let P=null,V=Yi.interactRange;for(let Y of c.relays){if(Y.cut)continue;let L=Y.o.pos.x-n.pos.x,Z=Y.o.pos.z-n.pos.z,J=Math.hypot(L,Z);J>V||Math.abs((Y.o.pos.y||0)-n.pos.y)>2.5||J>.9&&(L*n.forward.x+Z*n.forward.z)/(J*Math.max(.2,Math.hypot(n.forward.x,n.forward.z)))<Yi.interactFacing||(P=Y,V=J)}return P}function ue(P){let V=n.alive?$():null;for(let L of c.relays)L.cut||(L===V&&r.down("interact")?(L.cutting||(L.cutting=!0,O(L.o,"cutting")),L.t+=P/Yi.cutSeconds,i.events.emit("objective:progress",{id:L.id,t:Math.min(1,L.t)}),L.t>=1&&me(L)):L.t>0&&(L.t=Math.max(0,L.t-P*1.6),L.cutting&&(L.cutting=!1,O(L.o,"live"),i.events.emit("objective:progress",{id:L.id,t:0}))));V&&!V.cut?o.setPrompt&&o.setPrompt("切断中继 "+V.short,Fo(V.t)):o.setPrompt&&o.setPrompt(null);let Y=s.extraction;if(Y&&Y.pos){let L=Math.hypot(Y.pos.x-n.pos.x,Y.pos.z-n.pos.z),Z=L<(Y.radius||2.5)&&Math.abs(Y.pos.y-n.pos.y)<3.5;Z&&c.allCut&&n.alive?ee():Z&&!c.allCut&&c.extractHint<=0&&(c.extractHint=8,o.message("中继尚未断开，撤离艇无法在火力下接应",3.5)),c.extractHint=Math.max(0,c.extractHint-P)}}function me(P){P.cut=!0,P.cutting=!1,P.t=1,c.cut++,O(P.o,"cut");let V=c.relays.length;i.events.emit("objective:done",{id:P.id,index:c.cut,total:V}),o.setRelays&&o.setRelays(c.cut,V),o.setPrompt&&o.setPrompt(null),n.addShake(.18),F(c.cut-1),c.cut>=V?(c.allCut=!0,c.pursuitLeft=Yi.pursuitExtra,c.pursuitT=12,i.events.emit("objective:all",{}),o.radio&&o.radio(_l.all,4.5)):o.radio&&o.radio(_l.cut[Math.min(c.cut-1,_l.cut.length-1)],3.6),o.setObjective(D()),q()}i.events.on("player:dead",()=>{_.state!=="playing"&&_.state!=="paused"||(r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),o.clearRadio&&o.clearRadio(),l.setDead({time:c.time,relays:c.cut,total:c.relays.length}),M("dead"))});function ee(){n.invulnerable=!0,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),i.events.emit("extraction:reached",{}),o.clearRadio&&o.clearRadio(),o.radio&&o.radio(_l.done,2.2);let P=i.combat&&i.combat.stats||{shots:0,hits:0,kills:0},V=P.shots>0?Zn(P.hits/P.shots,0,1):null,Y=(c.time<270?2:c.time<400?1:0)+(V>=.5?2:V>=.3?1:0)+(c.retries===0?1:0),L=["险象环生","火力全开","稳扎稳打","干净利落","精准果断","完美突击"][Y];l.setDebrief({time:c.time,accuracy:V,kills:P.kills||0,retries:c.retries,rating:L}),M("complete")}function B(P){switch(u+=P,_.state){case"title":return z(P),!1;case"intro":return e.fade=1-sl(.25,Math.min(h,2.6),u),!f&&u>.5&&(f=!0,l.locationCard(!0)),!p&&u>1.3&&(p=!0,o.radio&&o.radio(_l.intro,4.2)),u>h-.6&&!o.root?.classList.contains("on")&&(o.show(!0),o.setObjective(D())),u>=h&&(l.locationCard(!1),e.fade=0,T()),!0;case"playing":{if(c.time+=P,e.fade=kn(e.fade||0,0,6,P),d>0&&(d-=P),r.pressed("pause"))return G(),!1;if(ue(P),_.state!=="playing")return!0;X(P),c.alertT=Math.max(0,c.alertT-P),c.waveHot=Math.max(0,c.waveHot-P);c.guardT=(c.guardT||0)-P;if(c.guardT<=0){c.guardT=2.5;for(let G0 of i.enemies.list)if(G0.alive&&G0.relayGuard&&G0.mode!=="engage"){G0.lastKnown.copy(n.pos);G0.mode="investigate";G0.modeT=12;}}let V=ne();c.waveHot>0&&V===0&&!c.queue.length&&c.waveHot<24&&(c.waveHot=0);let Y=c.allCut||c.queue.length||c.waveHot>0&&V>0?1:c.alertT>0||V>0&&re(26)?.6:.15;return Y!==c.intensity&&(c.intensity=Y,a(i.audio,"setIntensity",Y)),r.mode==="lock"&&!r.locked&&!r.touch&&!i.params.shot&&!i.params.autostart?(y-=P,y<=0&&(y=2,o.message(r.describeMode(),2.6))):y=.8,!c.lowSaid&&n.alive&&n.health<30&&(c.lowSaid=!0,o.radio&&o.radio(_l.low,3)),!0}case"paused":return d>0?d-=P:r.pressed("pause")&&(l.closePanel()||j(!1)),!1;case"dead":return e.saturation=kn(e.saturation??1,.12,2.2,P),e.fade=kn(e.fade||0,.55,1.4,P),u>1.5&&l.screen!=="dead"&&(l.show("dead"),a(i.audio,"setIntensity",.15)),!0;case"complete":return e.fade=kn(e.fade||0,.72,.9,P),e.saturation=kn(e.saturation??1,t*.7,1,P),u>3.3&&l.screen!=="complete"&&(l.show("complete"),a(i.audio,"setIntensity",.15)),!0}return!1}return w(),n.enabled=!1,o.show(!1),a(i.weapon,"setVisible",!1),r.setGameplay&&r.setGameplay(!1),a(i.audio,"setIntensity",.15),i.params.shot||i.params.autostart||l.show("title"),_}  /* ===== 人物下半身几何工厂 =====
      第一人称跟随版与 ?show=player 视检共用同一套模型，避免两处各改一遍后走形。
      root 不入场景，由调用方决定挂载与摆放。坐标：原点在脚底，-z 为身体正前方。
      注意材质色按线性值给（引擎未开 ColorManagement，光照约再乘 3 倍）。 */
@@ -6412,11 +6412,75 @@ vObjP = position; vONrm = normal; vWNrm = normalize(mat3(modelMatrix) * normal);
     }
     return {root:root,body:body,legs:legs,ik:ik,REST:REST};
   };
+
+  /* ================= v37 全身人物模型工厂 =================
+     参考 three-player-controller 的第一/第三人称共用比例，以及 Portal Arena FPS 的低多边形
+     战术风：在 v35/v36 的下半身（含 IK）之上补出腰、胸、背心、双臂、头与头盔。
+     两套形象共用同一骨架，只有配色/配件不同：
+       player = 玩家本人（深蓝灰 + 青色面罩），buddy = 护送队友（沙黄 + 橙色面罩）。
+     坐标与 __makeLowerBody 一致：原点脚底，+y 向上，-z 为身体正前方。
+     返回 root/body/legs/ik/REST/upper/arms/head，供视检与第一人称/队友共用。 */
+  window.__makeFullBody=function(THREE,variant){
+    var kind=(variant==="buddy")?"buddy":"player";
+    var LB=window.__makeLowerBody(THREE);
+    if(!LB)return null;
+    function mk(c,r,m,e){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,emissive:e||0x000000,emissiveIntensity:.9})}
+    // 两套配色：player 冷蓝灰，buddy 暖沙黄+橙，暗场靠面罩自发光区分敌我
+    var P=kind==="buddy"
+      ? {cloth:mk(0x6a5a3a,.92,.04),vest:mk(0x7d6c46,.74,.12),plate:mk(0x4a4028,.70,.20),
+         skin:mk(0x8a7357,.9,.02),helm:mk(0x5c4e30,.66,.22),visor:mk(0xffa640,.30,.30,0xff7a1a),belt:mk(0x2a251a,.8,.06)}
+      : {cloth:mk(0x1b2630,.94,.03),vest:mk(0x263541,.76,.12),plate:mk(0x121b22,.70,.20),
+         skin:mk(0x7d6b5a,.9,.02),helm:mk(0x1d2a34,.66,.24),visor:mk(0x59d2ff,.28,.30,0x1b9fd0),belt:mk(0x0e1317,.8,.06)};
+    var root=LB.root,body=LB.body;
+    var upper=new THREE.Group();upper.name="upper";body.add(upper);   // 跟随腰胯一起下蹲
+    function add(geo,mat,x,y,z,parent,sc,rot){
+      var mesh=new THREE.Mesh(geo,mat);
+      mesh.position.set(x,y,z);
+      if(sc)mesh.scale.set(sc[0],sc[1],sc[2]==null?sc[0]:sc[2]);
+      if(rot)mesh.rotation.set(rot[0],rot[1],rot[2]);
+      mesh.castShadow=true;mesh.receiveShadow=true;
+      (parent||upper).add(mesh);return mesh;
+    }
+    // 腰腹：堵住下半身胯球与上身的接缝（胯球顶约 y=.91）
+    add(new THREE.CylinderGeometry(.125,.135,.13,14),P.cloth,0,.915,0,upper);
+    add(new THREE.BoxGeometry(.26,.10,.17),P.belt,0,.965,-.01,upper);
+    // 躯干：胸腔 + 战术背心 + 胸板 + 弹匣
+    add(new THREE.BoxGeometry(.31,.35,.19),P.cloth,0,1.15,-.01,upper);
+    add(new THREE.BoxGeometry(.30,.32,.115),P.vest,0,1.16,-.085,upper);
+    add(new THREE.BoxGeometry(.235,.20,.05),P.plate,0,1.20,-.150,upper);
+    add(new THREE.BoxGeometry(.07,.09,.045),P.plate,-.072,1.06,-.155,upper);
+    add(new THREE.BoxGeometry(.07,.09,.045),P.plate, .072,1.06,-.155,upper);
+    add(new THREE.BoxGeometry(.26,.07,.20),P.belt,0,1.33,0,upper);     // 肩线
+    // 颈 / 头 / 头盔 / 面罩：站姿眼高约 1.62，头盔顶约 1.79
+    add(new THREE.CylinderGeometry(.049,.055,.07,12),P.skin,0,1.375,0,upper);
+    var head=new THREE.Group();head.position.set(0,1.50,0);upper.add(head);
+    add(new THREE.SphereGeometry(.10,16,12),P.skin,0,0,0,head,[1,1.10,.96]);
+    add(new THREE.SphereGeometry(.112,16,12,0,Math.PI*2,0,Math.PI*.62),P.helm,0,.035,0,head);
+    add(new THREE.BoxGeometry(.155,.042,.03),P.visor,0,-.005,-.093,head);   // 发光面罩
+    add(new THREE.BoxGeometry(.175,.025,.08),P.plate,0,.095,-.01,head);      // 帽檐
+    // 双臂：肩关节可做行走摆动，肘关节弯曲
+    var arms=[];
+    for(var i=0;i<2;i++){
+      var sx=i?1:-1;
+      var sh=new THREE.Group();sh.position.set(sx*.205,1.315,0);upper.add(sh);
+      add(new THREE.SphereGeometry(.062,12,10),P.plate,0,0,0,sh);
+      add(new THREE.CapsuleGeometry(.050,.22,4,10),P.cloth,0,-.16,0,sh);
+      var el=new THREE.Group();el.position.set(0,-.32,0);sh.add(el);
+      add(new THREE.SphereGeometry(.048,12,10),P.plate,0,0,0,el);
+      add(new THREE.CapsuleGeometry(.044,.20,4,10),P.cloth,0,-.145,0,el);
+      add(new THREE.BoxGeometry(.085,.075,.085),P.plate,0,-.285,-.01,el);   // 战术手套
+      sh.rotation.z=sx*.05;
+      arms.push({shoulder:sh,elbow:el});
+    }
+    return {root:root,body:body,legs:LB.legs,ik:LB.ik,REST:LB.REST,
+            upper:upper,arms:arms,head:head,kind:kind};
+  };
 function LP(i){
   var T=i.THREE;
-  var LB=window.__makeLowerBody?window.__makeLowerBody(T):null;
-  if(!LB)throw new Error("lower-body factory (__makeLowerBody) missing");
-  var root=LB.root,body=LB.body,legs=LB.legs,ik=LB.ik,REST=LB.REST;
+  var kind=(i.params&&i.params.char==="buddy")?"buddy":"player";
+  var FB=window.__makeFullBody?window.__makeFullBody(T,kind):null;
+  if(!FB)throw new Error("full-body factory (__makeFullBody) missing");
+  var root=FB.root,body=FB.body,legs=FB.legs,ik=FB.ik,REST=FB.REST,arms=FB.arms;
   root.position.set(0,0,0);root.rotation.y=0;
   i.scene.add(root);
   root.updateMatrixWorld(true);
@@ -6456,13 +6520,13 @@ function LP(i){
 
   // dir：从注视点指向相机的方向 + 距离；eye：直接指定相机（模拟第一人称低头）
   var POSE={
-    front :{dir:[0,.26,-1],d:2.90,fov:32,leg:"stand"},
-    side  :{dir:[1,.26,0], d:2.90,fov:32,leg:"stand"},
-    back  :{dir:[0,.26,1], d:2.90,fov:32,leg:"stand"},
-    low   :{dir:[.55,.08,-1],d:2.35,fov:38,leg:"stand"},
-    top   :{dir:[0,1,-.20], d:2.45,fov:38,leg:"stand"},
-    walk  :{dir:[.95,.20,-.30],d:2.80,fov:32,leg:"walk"},
-    crouch:{dir:[.95,.24,-.30],d:2.85,fov:32,leg:"crouch"},
+    front :{dir:[0,.10,-1],d:4.15,fov:32,leg:"stand"},
+    side  :{dir:[1,.10,0], d:4.15,fov:32,leg:"stand"},
+    back  :{dir:[0,.10,1], d:4.15,fov:32,leg:"stand"},
+    low   :{dir:[.55,.02,-1],d:3.60,fov:36,leg:"stand"},
+    top   :{dir:[0,1,-.20], d:3.70,fov:36,leg:"stand"},
+    walk  :{dir:[.95,.10,-.30],d:4.05,fov:32,leg:"walk"},
+    crouch:{dir:[.95,.12,-.30],d:4.00,fov:32,leg:"crouch"},
     fp    :{eye:[0,1.68,.02],tgt:[0,.10,-.44],fov:74,leg:"stand"}
   };
   var NAMES=["front","side","back","low","top","walk","crouch","fp"];
@@ -6480,11 +6544,16 @@ function LP(i){
     legs[1].knee.rotation.x=REST.knee-Math.max(0, Math.sin(phase-.5))*.80;
     legs[0].boot.rotation.x=-(legs[0].hip.rotation.x+legs[0].knee.rotation.x);
     legs[1].boot.rotation.x=-(legs[1].hip.rotation.x+legs[1].knee.rotation.x);
+    if(arms){
+      arms[0].shoulder.rotation.x=-sw*.30;arms[1].shoulder.rotation.x=sw*.30;
+      arms[0].elbow.rotation.x=-.12;arms[1].elbow.rotation.x=-.12;
+    }
     body.position.y=-Math.abs(Math.sin(phase*2))*.016;
   }
 
   function setPose(name){
     var p=POSE[name]||POSE.front;cur=name;
+    if(FB&&FB.upper)FB.upper.visible=(name!=="fp");
     if(p.leg==="crouch"){
       var k=ik(.30);
       body.position.y=-.30;
@@ -6498,6 +6567,11 @@ function LP(i){
       for(var m=0;m<2;m++){
         legs[m].hip.rotation.x=REST.hip;legs[m].knee.rotation.x=REST.knee;legs[m].boot.rotation.x=-REST.shin;
       }
+    }
+    if(arms){
+      var bend=p.leg==="crouch"?-.45:p.leg==="walk"?-.12:0;
+      arms[0].shoulder.rotation.x=bend*.3;arms[1].shoulder.rotation.x=bend*.3;
+      arms[0].elbow.rotation.x=bend;arms[1].elbow.rotation.x=bend;
     }
   }
 
@@ -6531,6 +6605,7 @@ function LP(i){
       var u=new URL(location.href);
       u.searchParams.set("show","player");
       u.searchParams.set("ppose",cur);
+      u.searchParams.set("char",kind);
       u.searchParams.delete("cam");
       history.replaceState(null,"",u.pathname+u.search+u.hash);
     }catch(e){}
@@ -6539,7 +6614,7 @@ function LP(i){
   function refresh(){
     setPose(cur);
     place();
-    hud.textContent="人物视检 / PLAYER INSPECTION\n当前视角 "+cur+"（"+(LABEL[cur]||"")+"）\n拖动旋转 · 滚轮缩放 · 数字键 1-8 切换 · 方向键微调\n仅腰部以下；脚在髋前 0.32m 是为了第一人称低头能看见，站姿因此偏\"弓\"，不是自然站立";
+    hud.textContent="人物全身视检 / FULL BODY INSPECTION\n当前形象 "+(kind==="buddy"?"护送队友 · 沙黄":"突击队员 · 蓝灰")+"（按 9 切换）\n当前视角 "+cur+"（"+(LABEL[cur]||"")+"）\n拖动旋转 · 滚轮缩放 · 数字键 1-8 切换视角 · 9 切换形象 · 方向键微调\n全身共用同一套骨架；脚在髋前 0.32m 是为了第一人称低头能看见";
     syncUrl();
   }
 
@@ -6572,6 +6647,12 @@ function LP(i){
     window.addEventListener("keydown",function(e){
       var k=e.key;
       if(k>="1"&&k<="8"){pick(NAMES[+k-1])}
+      else if(k==="9"){
+        var u=new URL(location.href);
+        u.searchParams.set("show","player");
+        u.searchParams.set("char",kind==="buddy"?"player":"buddy");
+        location.href=u.pathname+u.search+u.hash;
+      }
       else if(k==="ArrowLeft"){az-=.25;place()}
       else if(k==="ArrowRight"){az+=.25;place()}
       else if(k==="ArrowUp"){el=Math.min(1.7,el+.15);place()}
@@ -6612,7 +6693,7 @@ errors ${window.__errors.length}${window.__errors.length?`
 (function(){
   var LV={
     1:{name:"封锁解除",relays:3,waves:[{gull:3,hound:1},{gull:3,hound:2},{gull:4,hound:3}],cut:10,debrief:"盐线港区已解除封锁"},
-    2:{name:"主控回收",relays:4,waves:[{gull:4,hound:2},{gull:5,hound:3},{gull:5,hound:4},{gull:6,hound:5}],cut:12,debrief:"港区主控已回收"}
+    2:{name:"护送撤离",relays:4,waves:[{gull:4,hound:2},{gull:5,hound:3},{gull:5,hound:4},{gull:6,hound:5}],cut:12,debrief:"搭档安全撤离，港区封锁解除"}
   };
   var cur=+(new URLSearchParams(location.search).get("level")||1)||1;
   cur=(cur===2?2:1);
@@ -7282,6 +7363,155 @@ errors ${window.__errors.length}${window.__errors.length?`
     requestAnimationFrame(tick);
   })();
 
+
+  /* ================= v37 第二关护送队友 =================
+     队友只在第二关出现：跟随玩家、自动射击敌人、拥有与玩家相同的生命/自动恢复，
+     玩家或队友倒下都判任务失败。用全局 G 与事件钩子实现，不改动压缩的引擎核心。 */
+  (function(){
+    var G0=window.__G;
+    if(!G0||!G0.THREE||!G0.events||!window.__makeFullBody)return;
+    var T=G0.THREE,BF=null,buddyRoot=null,teammate=null;
+    var active=false,down=false,lastShot=0,lastHurt=-99,phase=0,tickLast=0;
+    var MAXHP=100,HP=MAXHP;
+    var REGEN_DELAY=4,REGEN_RATE=25;   // 与玩家 Mt.regenDelay/regenRate 一致
+
+    function ensureModel(){
+      if(buddyRoot)return BF;
+      BF=window.__makeFullBody(T,"buddy");
+      if(!BF)return null;
+      buddyRoot=BF.root;
+      buddyRoot.name="escort-buddy";
+      G0.scene.add(buddyRoot);
+      buddyRoot.visible=false;
+      return BF;
+    }
+    // 与玩家同款失败流程：借用 player:dead 让引擎进入 dead 状态，再改文案
+    function fail(reason){
+      if(down)return;
+      down=true;HP=0;active=false;
+      if(buddyRoot)buddyRoot.visible=false;
+      try{
+        var mc=document.querySelector('[data-s="dead"] [data-f="dead-cause"]');
+        if(mc)mc.textContent=reason;
+        var mh=document.querySelector('[data-s="dead"] .m-h');
+        if(mh)mh.textContent=reason;
+      }catch(e){}
+      try{G0.events.emit("player:dead",{})}catch(e){}
+    }
+    function hurt(amount,fromPos){
+      if(!active||down||!(amount>0))return;
+      HP=Math.max(0,HP-amount);
+      lastHurt=performance.now()/1000;
+      if(HP<=0)fail("护送对象倒下，任务失败");
+    }
+    // 玩家挨打时，队友同样承受该次伤害（同一波火力），以此拥有"和玩家一样的生命与恢复"
+    G0.events.on("player:hit",function(e){
+      if(!active||down||!e)return;
+      hurt(+(e.amount||0),e.fromPos);
+    });
+    G0.events.on("game:state",function(e){
+      if(!e)return;
+      if(e.state==="playing"){
+        var lv=window.__campaignLevel||1;
+        if(lv===2){
+          ensureModel();
+          active=true;down=false;HP=MAXHP;lastHurt=-99;lastShot=performance.now()/1000;
+          if(buddyRoot){
+            buddyRoot.visible=true;
+            var p=G0.player;
+            buddyRoot.position.set(p.pos.x+1.4,p.pos.y,p.pos.z+.6);
+          }
+          try{G0.hud&&G0.hud.radio&&G0.hud.radio("指挥中心：护送对象已抵达，掩护她一起撤出港区。",4)}catch(err){}
+        }else{
+          active=false;
+          if(buddyRoot)buddyRoot.visible=false;
+        }
+      }else if(e.state==="dead"||e.state==="complete"){
+        active=false;
+        if(buddyRoot)buddyRoot.visible=false;
+      }
+    });
+
+    function nearestEnemy(px,pz,maxD){
+      var best=null,bd=maxD*maxD,list=G0.enemies&&G0.enemies.list||[];
+      for(var i=0;i<list.length;i++){
+        var en=list[i];if(!en||en.alive===false)continue;
+        var dx=(en.pos&&en.pos.x||0)-px,dz=(en.pos&&en.pos.z||0)-pz;
+        var d2=dx*dx+dz*dz;
+        if(d2<bd){bd=d2;best=en}
+      }
+      return best;
+    }
+    function tick(now){
+      requestAnimationFrame(tick);
+      if(!active||down||!buddyRoot||!BF||!G0.player)return;
+      var st=G0.game&&G0.game.state;
+      if(st!=="playing")return;
+      var wall=performance.now();                 // 统一用墙钟，避免低帧率下 rAF 时间戳异常
+      var dt=(wall-tickLast)/1000;tickLast=wall;
+      if(!(dt>0)||dt>.08)dt=.016;
+      var p=G0.player,bp=buddyRoot.position;
+
+      // 自动恢复：延迟 4 秒后每秒回 25，与玩家一致
+      if(HP<MAXHP&&wall/1000-lastHurt>REGEN_DELAY)HP=Math.min(MAXHP,HP+REGEN_RATE*dt);
+
+      // 跟随玩家右后方，平滑移动（含简单避障：与玩家保持 1.4m 侧距）
+      var yaw=p.yaw||0;
+      var wantX=p.pos.x+Math.cos(yaw)*.25+Math.sin(yaw)*1.25;
+      var wantZ=p.pos.z-Math.sin(yaw)*.25+Math.cos(yaw)*1.25;
+      var k=1-Math.exp(-3.4*dt);
+      bp.x+=(wantX-bp.x)*k;bp.z+=(wantZ-bp.z)*k;bp.y=p.pos.y;
+
+      // 面向玩家朝向或最近敌人
+      var en=nearestEnemy(bp.x,bp.z,42);
+      var face=en?Math.atan2(-(en.pos.x-bp.x),-(en.pos.z-bp.z)):yaw;
+      var diff=((face-buddyRoot.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+      buddyRoot.rotation.y+=diff*Math.min(1,dt*7);
+
+      // 行走摆臂/摆腿（幅度随与玩家的距离变化近似步速）
+      var sp=Math.min(1,Math.hypot(wantX-bp.x,wantZ-bp.z)*.5+.10);
+      phase+=dt*3.2*(.3+sp);
+      var sw=Math.sin(phase)*.28*sp;
+      BF.legs[0].hip.rotation.x=BF.REST.hip+sw;
+      BF.legs[1].hip.rotation.x=BF.REST.hip-sw;
+      BF.legs[0].knee.rotation.x=BF.REST.knee-Math.max(0,-Math.sin(phase-.5))*.55*sp;
+      BF.legs[1].knee.rotation.x=BF.REST.knee-Math.max(0, Math.sin(phase-.5))*.55*sp;
+      BF.legs[0].boot.rotation.x=-(BF.legs[0].hip.rotation.x+BF.legs[0].knee.rotation.x);
+      BF.legs[1].boot.rotation.x=-(BF.legs[1].hip.rotation.x+BF.legs[1].knee.rotation.x);
+      BF.arms[0].shoulder.rotation.x=-sw*.5;BF.arms[1].shoulder.rotation.x=sw*.5;
+
+      // 自动射击：0.75 秒一发，复用引擎 playerShot 的命中判定与特效
+      if(en&&G0.combat&&wall/1000-lastShot>.75){
+        lastShot=wall/1000;
+        var eye=new T.Vector3(bp.x,bp.y+1.42,bp.z);
+        var aim=new T.Vector3(en.pos.x,en.pos.y+(en.type==="hound"?.45:.15),en.pos.z);
+        var dir=aim.sub(eye).normalize();
+        try{G0.combat.playerShot(eye,dir,{damage:12,range:60})}catch(err){}
+        BF.arms[0].shoulder.rotation.x=-.9;   // 抬枪动作
+      }
+    }
+    // 队友状态条：第二关显示，直观看到护送对象的生命与恢复
+    var bHud=null;
+    function makeHud(){
+      if(bHud)return;
+      bHud=document.createElement("div");
+      bHud.id="buddy-hud";
+      bHud.style.cssText="position:absolute;left:var(--gl);bottom:calc(18px + var(--sat));z-index:60;display:none;padding:7px 11px;border-radius:8px;background:rgba(6,9,12,.66);border:1px solid rgba(255,170,80,.35);color:#ffd7a0;font:12px/1.5 'PingFang SC',ui-monospace,monospace;letter-spacing:.3px;pointer-events:none;white-space:nowrap";
+      (document.getElementById("ui")||document.body).appendChild(bHud);
+    }
+    function syncHud(){
+      if(!bHud)return;
+      bHud.style.display=(active&&!down)?"block":"none";
+      if(!active||down)return;
+      var pct=Math.round(HP/MAXHP*100),bar="█".repeat(Math.max(0,Math.round(pct/10)))+"░".repeat(10-Math.max(0,Math.round(pct/10)));
+      bHud.textContent="护送搭档  "+bar+"  "+pct+"%";
+      bHud.style.color=pct<35?"#ff8a6a":"#ffd7a0";
+    }
+    makeHud();setInterval(syncHud,200);
+    requestAnimationFrame(tick);
+    window.__buddy={hurt:hurt,fail:fail,get hp(){return HP},get active(){return active}};
+  })();
+
   function shiftCrane(n){
     // 吊车位移必须按关卡区分：第一关留在原位（碰撞盒就在原位），
     // 第二关才整体北移到堆场北侧空档，避免压住仓库和撤离道路。
@@ -7309,7 +7539,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       if(maps[1]&&maps[1].root)maps[1].root.visible=(n===1);
       if(maps[2]&&maps[2].root)maps[2].root.visible=(n===2);
       if(G.game.flow){G.game.flow.waves=cfg.waves.slice();G.game.flow.cutSeconds=cfg.cut}
-      try{G.hud&&G.hud.setObjective&&G.hud.setObjective(n===2?"切断四处中继，撤离港区":"切断三处中继，撤离港区")}catch(e){}
+      try{G.hud&&G.hud.setObjective&&G.hud.setObjective(n===2?"护送搭档撤离：切断四处中继，掩护队友":"切断三处中继，撤离港区")}catch(e){}
       shiftCrane(n);
       window.__campaignLevel=n;
       updateUI();
