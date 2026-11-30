@@ -6661,16 +6661,18 @@ window.__rigPose = function(rig, opts){
   A.Spine3   ={x:br*0.5+0.03*run};
   A.NeckHead ={x:-0.015*run, y:-0.02*s*move};
 
-  // ===== 上肢：完全保持模型原始持枪姿 =====
-  // 原始绑定姿态本身就是双手握枪、枪口水平；手臂骨骼局部轴是斜的，任何非零
-  // 角度经共轭后都会把枪口大幅压低/抬高，双手脱离枪体（旧版就是这个毛病）。
-  // 冲跑的前倾交给躯干带动肩臂整体完成；开火只用枪身后坐 + 枪口上抬表现。
-  var jit=shoot*0.012;
-  A.RArmCollarbone={x:0};
-  A.LArmCollarbone={x:0};
-  A.RArmUpper1    ={x:-jit};
+  // ===== 上肢：肩关节(锁骨)带动整条手臂链按人体关节联动举枪 =====
+  // 原始绑定姿态下双手已贴合枪体。只旋转锁骨(肩)根节点，让上臂→前臂→手
+  // 随父链整体抬起：枪(跟随 RArmHand 的 globalQ)与双手同步旋转，始终保持
+  // 握持贴合。不再让各关节各自乱转——那是导致手枪分离、枪口乱甩的根因。
+  // 肩(锁骨)抬起 0.85rad 使枪接近水平前指；射击后坐额外上抬一点。
+  var lift=0.85*aim;                 // 瞄准/射击时抬臂；待命(aim=0)保持原始垂枪
+  var recoil=shoot*0.10;             // 射击瞬间锁骨额外上抬表现后坐
+  A.RArmCollarbone={x:-lift-recoil};
+  A.LArmCollarbone={x:-lift};
+  A.RArmUpper1    ={x:0};            // 肘/腕归零，跟随肩的刚体旋转自然贴合枪
   A.RArmForearm1  ={x:0};
-  A.LArmUpper1    ={x:-0.6*jit};
+  A.LArmUpper1    ={x:0};
   A.LArmForearm1  ={x:0};
 
   rig.setAngles(A);
@@ -7772,8 +7774,8 @@ errors ${window.__errors.length}${window.__errors.length?`
 
     function pickFollow(){
       // 在玩家【前方扇形】随机一个落脚点（相对玩家朝向 ±70°），保证护送对象始终在视野内可见
-      followAng=(Math.random()*2-1)*1.2;         // -1.2~1.2 弧度（约 ±70°）
-      followR=2.4+Math.random()*1.8;            // 2.4~4.2m
+      followAng=(Math.random()*2-1)*0.5;         // -0.5~0.5 弧度（约 ±29°），始终在正前方视野内
+      followR=2.6+Math.random()*1.0;            // 2.6~3.6m
       followUntil=performance.now()/1000+2.5+Math.random()*2.5;
     }
     function ensureModel(){
