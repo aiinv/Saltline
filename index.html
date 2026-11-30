@@ -7303,7 +7303,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       G.game.menus.show("title");
     }).catch(function(e){window.__LM.stage2=0;window.__mapErr=String(e&&e.stack||e);G.game.menus.show("title")});
 
-    /* ================= v41 撤离艇驾驶（重写） =================
+    /* ================= v41 撤离艇驾驶（重写 / v47 修复岸边穿模） =================
        需求：
        1) 驾驶时玩家不能走动（每帧清零输入与速度，锁定在船上的相对位置）
        2) 驾驶方向 = 人物视角的前后左右（前方=视线方向）
@@ -7367,7 +7367,8 @@ errors ${window.__errors.length}${window.__errors.length?`
     }
     function boatAABB(b){
       var y=b.rotation.y,ca=Math.abs(Math.cos(y)),sa=Math.abs(Math.sin(y));
-      var hx=BOAT_HW*ca+BOAT_HL*sa,hz=BOAT_HW*sa+BOAT_HL*ca;
+      // 船头=局部+X：x 半宽=HL*|cos|+HW*|sin|，z 半宽=HL*|sin|+HW*|cos|
+      var hx=BOAT_HL*ca+BOAT_HW*sa,hz=BOAT_HL*sa+BOAT_HW*ca;
       return {min:{x:b.position.x-hx,y:-2.2,z:b.position.z-hz},max:{x:b.position.x+hx,y:0.6,z:b.position.z+hz}};
     }
     function shipAABB(sh){
@@ -7478,11 +7479,16 @@ errors ${window.__errors.length}${window.__errors.length?`
       if(dx||dz){
         var nx=Math.max(-900,Math.min(900,b.position.x+dx));
         var nz=Math.max(-900,Math.min(900,b.position.z+dz));
-        // 岸边碰撞：船体 AABB 不得与陆地相交（不能开上陆地）
-        var test={min:{x:nx-BOAT_HW,y:-2.2,z:nz-BOAT_HL},max:{x:nx+BOAT_HW,y:0.6,z:nz+BOAT_HL}};
-        if(aabbHit(test,DRV.shoreBox)){nx=b.position.x;nz=b.position.z;DRV.vx=0;DRV.vz=0}
-        dx=nx-b.position.x;dz=nz-b.position.z;
-        if(dx||dz){b.position.x=nx;b.position.z=nz}
+        b.position.x=nx;b.position.z=nz;
+      }
+      // 岸边碰撞（每帧执行，覆盖「原地转身船头转向岸」导致穿模的情形）：
+      // 用随船头旋转后的真实 AABB——长轴转到世界 x 时半宽由 1.35 增到 ~3.8m。
+      // 旧代码用固定 BOAT_HW/HL 且只在移动时判定，船头插进岸壁约 2.25m 穿模。
+      var test=boatAABB(b);
+      if(aabbHit(test,DRV.shoreBox)){
+        var chx=test.max.x-test.min.x;
+        b.position.x=Math.max(b.position.x, QUAY+chx+0.02);
+        DRV.vx=0;DRV.vz=0;
       }
       // 船甲板碰撞盒随船平移
       if(box&&DRV.b0){
