@@ -7301,25 +7301,85 @@ errors ${window.__errors.length}${window.__errors.length?`
       G.game.menus.show("title");
     }).catch(function(e){window.__LM.stage2=0;window.__mapErr=String(e&&e.stack||e);G.game.menus.show("title")});
 
-    /* ================= v31 撤离艇驾驶 =================
-     站上撤离艇（layer1 以上甲板）按 F 进入驾驶，方向键在海面移动，再按 F 停船。
-     船体视觉是 backdrop.ship（合并网格，position 初始为 0），
-     船上所有碰撞盒按船区 AABB 归组，与视觉同步平移，玩家随船同行。 */
+    /* ================= v41 撤离艇驾驶（重写） =================
+       需求：
+       1) 驾驶时玩家不能走动（每帧清零输入与速度，锁定在船上的相对位置）
+       2) 驾驶方向 = 人物视角的前后左右（前方=视线方向）
+       3) 小船自动把船头转向视角前方；大船不调转船头
+       4) 小船上方绳子不是船的一部分——停船/移动时绳子留在世界原位
+       5) 大船移动时窗口亮光/指示灯（shader 位移）+ 所有碰撞盒（每层、楼梯舷梯）一起移动
+       6) 小船/大船/岸边都有碰撞约束，船不能开上陆地
+       7) 小船在海上也能停船并再次驾驶
+    */
   (function(){
     if(window.__DRIVE)return;
     var DRV={on:false,mode:null,vx:0,vz:0,ship:null,boxes:null,base:null,keys:{},hint:null,txt:null,show:null,
-             boat:null,boatBox:null,b0:null,off:null};
+             boat:null,boatBox:null,b0:null,off:null,shipOff:null,afloat:false,
+             rope:null,lampState:null,shoreBox:null,boatBounds:null,shipBounds:null,_init:false};
     var FWD=9.0,BACK=6.0,SIDE=5.0,ACC=3.2;
     var BFWD=7.2,BBACK=4.2,BSIDE=4.6,BACC=2.6;
+    var QUAY=30, SEA_Y=-1.6, BOAT_HW=1.35, BOAT_HL=3.6;
+    var T=null;
+
+    // ---------- 初始化：绳子脱离小船 + 灯光 shader 位移 ----------
+    function initScene(G){
+      if(DRV._init)return;DRV._init=true;
+      T=G.THREE||null;
+      var bd=G.backdrop||{};
+      // 绳子：backdrop 里它是 boat.root 的一个子节点（子网格数=1，材质=rope），
+      // 用 attach 保持世界变换地移到 backdrop.root，之后不再随船平移。
+      var boat=bd.boat;
+      if(boat&&bd.root){
+        for(var i=0;i<boat.children.length;i++){
+          var c=boat.children[i];
+          if(c.children&&c.children.length===1&&c.children[0].isMesh){
+            try{bd.root.attach(c);DRV.rope=c}catch(e){}
+            break;
+          }
+        }
+      }
+      // 灯光：backdrop-lamps 是全场景合并的 MeshBasicMaterial。
+      // 注入顶点着色器，让「大船区域」的灯顶点随船位移一起平移。
+      var lamps=bd.lamps;
+      if(lamps&&lamps.material&&T){
+        var mat=lamps.material,st={delta:new T.Vector2(0,0),shader:null};
+        mat.onBeforeCompile=function(sh){
+          sh.uniforms.uShipDelta={value:st.delta};
+          sh.vertexShader='uniform vec2 uShipDelta;\n'+sh.vertexShader;
+          var inc='#include <begin_vertex>';
+          if(sh.vertexShader.indexOf(inc)>=0){
+            sh.vertexShader=sh.vertexShader.replace(inc,inc+
+              '\nif(position.x>30.0&&position.x<52.4&&position.z>-82.0&&position.z<-13.0){transformed.x+=uShipDelta.x;transformed.z+=uShipDelta.y;}');
+          }
+          st.shader=sh;
+        };
+        mat.userData=mat.userData||{};mat.userData.shipHook=st;
+        mat.needsUpdate=true;
+        DRV.lampState=st;
+      }
+      // 岸边逻辑碰撞盒（海陆边界）：x <= QUAY 为陆地，船体 AABB 不得与之相交
+      DRV.shoreBox={min:{x:-1000,y:-3,z:-1000},max:{x:QUAY,y:30,z:1000}};
+    }
+    function aabbHit(a,b){
+      return a.max.x>b.min.x&&a.min.x<b.max.x&&a.max.z>b.min.z&&a.min.z<b.max.z&&a.max.y>b.min.y&&a.min.y<b.max.y;
+    }
+    function boatAABB(b){
+      var y=b.rotation.y,ca=Math.abs(Math.cos(y)),sa=Math.abs(Math.sin(y));
+      var hx=BOAT_HW*ca+BOAT_HL*sa,hz=BOAT_HW*sa+BOAT_HL*ca;
+      return {min:{x:b.position.x-hx,y:-2.2,z:b.position.z-hz},max:{x:b.position.x+hx,y:0.6,z:b.position.z+hz}};
+    }
+    function shipAABB(sh){
+      return {min:{x:sh.position.x+30,y:12,z:sh.position.z-82},max:{x:sh.position.x+52,y:27,z:sh.position.z-13}};
+    }
+
     function inShip(p){
       if(!p)return false;
       var G=window.__G,sh=G&&G.backdrop&&G.backdrop.ship;
       var x=p.x-(sh?sh.position.x:0),z=p.z-(sh?sh.position.z:0);
       return p.y>12.3&&p.y<26.6&&x>32.2&&x<50.4&&z>-69.6&&z<-50.2;
     }
-    // ---------- 第一关撤离小艇 ----------
     function findBoatBox(G){
-      if(DRV.boatBox)return DRV.boatBox;   // 盒会随船移动，首次定位后固定引用
+      if(DRV.boatBox)return DRV.boatBox;
       var cs=(G.backdrop&&G.backdrop.colliders)||[];
       for(var i=0;i<cs.length;i++){
         var c=cs[i];
@@ -7346,17 +7406,21 @@ errors ${window.__errors.length}${window.__errors.length?`
       }
       return null;
     }
+    // 视角方向：前 = -Z 旋转 p.yaw，右 = 前顺时针 90°
+    function viewDir(p){
+      var y=p.yaw||0;
+      return {fx:-Math.sin(y),fz:-Math.cos(y),rx:Math.cos(y),rz:-Math.sin(y)};
+    }
     function enterBoat(){
-      var G=window.__G;if(!G)return;
+      var G=window.__G;if(!G)return;initScene(G);
       var b=G.backdrop&&G.backdrop.boat;if(!b)return;
       var box=DRV.boatBox||findBoatBox(G),p=G.player;
-      DRV.boat=b;DRV.boatBox=box;DRV.mode='boat';DRV.on=true;DRV.vx=0;DRV.vz=0;
+      DRV.boat=b;DRV.boatBox=box;DRV.mode='boat';DRV.on=true;DRV.vx=0;DRV.vz=0;DRV.afloat=false;
       if(!DRV.b0){
         DRV.b0={x:b.position.x,z:b.position.z,ry:b.rotation.y,
-                hw:box?(box.max.x-box.min.x)/2:1.28,
-                hl:box?(box.max.z-box.min.z)/2:3.6};
+                hw:box?(box.max.x-box.min.x)/2:BOAT_HW,
+                hl:box?(box.max.z-box.min.z)/2:BOAT_HL};
       }
-      // 玩家还在岸上就搬上船（站在船甲板盒顶 y=-0.7）
       if(Math.abs(p.pos.y+0.7)>0.4){
         p.pos.set(b.position.x,-0.68,b.position.z+0.2);p.vel.set(0,0,0);p.onGround=true;
       }
@@ -7368,48 +7432,57 @@ errors ${window.__errors.length}${window.__errors.length?`
       DRV.on=false;DRV.mode=null;DRV.vx=0;DRV.vz=0;DRV.keys={};
       var sp=p?shoreSpot(p):null;
       if(sp&&p){
-        p.pos.set(sp.x,sp.y,sp.z);p.vel.set(0,0,0);p.onGround=true;
+        p.pos.set(sp.x,sp.y,sp.z);p.vel.set(0,0,0);p.onGround=true;DRV.afloat=false;
         label(null,false);
-      }else label(null,false);
+      }else{
+        // 海上停船：玩家留在甲板上，之后持续托住，直到走上岸或再次驾驶
+        if(p){p.pos.y=-0.68;p.vel.set(0,0,0);p.onGround=true}
+        DRV.afloat=true;label('已停船 · 点击再次驾驶',true,0);
+      }
     }
     function boatTick(G,p,dt){
       var b=DRV.boat,box=DRV.boatBox;
       if(!b)return;
       if(!p.alive||!G.game||G.game.state!=='playing'){DRV.vx=0;DRV.vz=0;return}
       var k=DRV.keys,mv=G.input&&G.input.move;
-      var f=(k.ArrowUp?1:0)-(k.ArrowDown?1:0)+(mv?mv.y:0);
-      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+(mv?mv.x:0);
+      var mx=mv?mv.x:0,my=mv?mv.y:0;
+      var f=(k.ArrowUp?1:0)-(k.ArrowDown?1:0)+my;
+      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+mx;
       f=Math.max(-1,Math.min(1,f));sd=Math.max(-1,Math.min(1,sd));
       if(Math.abs(f)<.08)f=0;if(Math.abs(sd)<.08)sd=0;
-      var fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);
-      var rx=Math.cos(p.yaw),rz=-Math.sin(p.yaw);
+      // 方向严格按人物视角：前进=视线前方，右=视线右方
+      var d=viewDir(p);
       var spd=f<0?BBACK:BFWD;
-      var tvx=(fx*f*spd)+(rx*sd*BSIDE);
-      var tvz=(fz*f*spd)+(rz*sd*BSIDE);
+      var tvx=(d.fx*f*spd)+(d.rx*sd*BSIDE);
+      var tvz=(d.fz*f*spd)+(d.rz*sd*BSIDE);
       var a=Math.min(1,dt*BACC);
       DRV.vx+=(tvx-DRV.vx)*a;DRV.vz+=(tvz-DRV.vz)*a;
       if(Math.abs(DRV.vx)<.03)DRV.vx=0;
       if(Math.abs(DRV.vz)<.03)DRV.vz=0;
+      // 输入清零：防止引擎同时驱动玩家走动（驾驶时人不能动）
+      if(mv){mv.x=0;mv.y=0}
+      p.vel.x=0;p.vel.z=0;
       var dx=DRV.vx*dt,dz=DRV.vz*dt;
-      if(!dx&&!dz){
-        p.pos.y=-0.68;p.vel.set(0,0,0);p.onGround=true;
-        if(p.lastSafe){p.lastSafe.x=p.pos.x;p.lastSafe.z=p.pos.z;p.lastSafe.y=p.pos.y}
-        return;
-      }
-      var nx=Math.max(-900,Math.min(900,b.position.x+dx));
-      var nz=Math.max(-900,Math.min(900,b.position.z+dz));
-      dx=nx-b.position.x;dz=nz-b.position.z;
-      if(!dx&&!dz){DRV.vx=0;DRV.vz=0;return}
-      b.position.x=nx;b.position.z=nz;
-      // 船头（局部 -x）朝行进方向
-      var tgt=Math.atan2(dz,-dx),cur=b.rotation.y;
-      var df=((tgt-cur+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
-      var step=df*Math.min(1,dt*2.6);
-      if(step){
-        b.rotation.y=cur+step;
-        var c=Math.cos(step),s=Math.sin(step),ox=DRV.off.x,oz=DRV.off.z;
+      // 船头自动转向人物视角前方（大船不做这一步）
+      var wantY=p.yaw-Math.PI/2,cur=b.rotation.y;
+      var df=((wantY-cur+Math.PI*3)%(Math.PI*2))-Math.PI;
+      if(Math.abs(df)>1e-4){
+        var st=df*Math.min(1,dt*3.0);
+        b.rotation.y=cur+st;
+        // 玩家相对船的偏移随船头旋转，保持站在船上的同一位置
+        var c=Math.cos(st),s=Math.sin(st),ox=DRV.off.x,oz=DRV.off.z;
         DRV.off.x=ox*c+oz*s;DRV.off.z=-ox*s+oz*c;
       }
+      if(dx||dz){
+        var nx=Math.max(-900,Math.min(900,b.position.x+dx));
+        var nz=Math.max(-900,Math.min(900,b.position.z+dz));
+        // 岸边碰撞：船体 AABB 不得与陆地相交（不能开上陆地）
+        var test={min:{x:nx-BOAT_HW,y:-2.2,z:nz-BOAT_HL},max:{x:nx+BOAT_HW,y:0.6,z:nz+BOAT_HL}};
+        if(aabbHit(test,DRV.shoreBox)){nx=b.position.x;nz=b.position.z;DRV.vx=0;DRV.vz=0}
+        dx=nx-b.position.x;dz=nz-b.position.z;
+        if(dx||dz){b.position.x=nx;b.position.z=nz}
+      }
+      // 船甲板碰撞盒随船平移
       if(box&&DRV.b0){
         var rel=b.rotation.y-DRV.b0.ry;
         var ca=Math.abs(Math.cos(rel)),sa=Math.abs(Math.sin(rel));
@@ -7417,24 +7490,27 @@ errors ${window.__errors.length}${window.__errors.length?`
         box.min.x=b.position.x-hx;box.max.x=b.position.x+hx;
         box.min.z=b.position.z-hz;box.max.z=b.position.z+hz;
       }
+      // 玩家锁定在船上：跟随船 + 固定偏移，速度归零
       p.pos.x=b.position.x+DRV.off.x;
       p.pos.z=b.position.z+DRV.off.z;
       p.pos.y=-0.68;p.vel.set(0,0,0);p.onGround=true;
       if(p.lastSafe){p.lastSafe.x=p.pos.x;p.lastSafe.z=p.pos.z;p.lastSafe.y=p.pos.y}
+      DRV.boatBounds=boatAABB(b);
     }
     function collect(G){
       var out=[],bs=(G.physics&&G.physics.boxes)||[];
+      // 用 AABB 与船区重叠判定（覆盖每层甲板 + 楼梯/舷梯），排除吊车
       for(var i=0;i<bs.length;i++){
         var b=bs[i];
         if(!b||!b.min||!b.max)continue;
-        var cx=(b.min.x+b.max.x)/2,cy=(b.min.y+b.max.y)/2,cz=(b.min.z+b.max.z)/2;
-        if(cx>30.4&&cx<52.4&&cz>-82&&cz<-13&&cy>-6&&cy<38)
+        if(b.tag==='crane'||b.tag==='crane_wheel')continue;
+        // 只收船体区域 + 舷梯/楼梯（min.x>26），排除码头仓库墙（min.x=17/-40）
+        if(b.max.x>29.5&&b.min.x>26&&b.max.z>-82&&b.min.z<-9&&b.max.y>-6&&b.min.y<38)
           out.push({b:b,x0:b.min.x,z0:b.min.z,x1:b.max.x,z1:b.max.z});
       }
       if(!DRV.base)DRV.base=out.map(function(o){return {b:o.b,x0:o.x0,z0:o.z0,x1:o.x1,z1:o.z1}});
       return out;
     }
-    // 底部可点击驾驶按钮：手机直接点，桌面点或按 F 都行
     function buildHint(){
       if(document.getElementById('drv-style'))return;
       var st=document.createElement('style');
@@ -7452,8 +7528,7 @@ errors ${window.__errors.length}${window.__errors.length?`
         'padding:13px 22px;font-size:15px}}';
       document.head.appendChild(st);
       var d=document.createElement('button');
-      d.id='drv-btn';d.type='button';
-      d.setAttribute('data-on','0');
+      d.id='drv-btn';d.type='button';d.setAttribute('data-on','0');
       d.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation()},{passive:false});
       d.addEventListener('touchstart',function(e){e.stopPropagation()},{passive:true});
       d.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();tap();});
@@ -7475,17 +7550,21 @@ errors ${window.__errors.length}${window.__errors.length?`
       else if(inShip(p.pos))enter();
     }
     function enter(){
-      var G=window.__G;if(!G)return;
+      var G=window.__G;if(!G)return;initScene(G);
       var sh=G.backdrop&&G.backdrop.ship;if(!sh)return;
+      var p=G.player;
       DRV.ship=sh;DRV.boxes=collect(G);DRV.vx=0;DRV.vz=0;DRV.on=true;DRV.mode='ship';
+      DRV.shipOff={x:p.pos.x-sh.position.x,z:p.pos.z-sh.position.z};
       label('驾驶中 · 点击停船',true,1);
     }
     function exit(){
       DRV.on=false;DRV.vx=0;DRV.vz=0;DRV.keys={};
+      if(DRV.lampState&&DRV.lampState.delta)DRV.lampState.delta.set(0,0);
       label(null,false);
     }
     function reset(){
       if(DRV.on){DRV.on=false;DRV.mode=null}
+      DRV.afloat=false;
       try{label(null,false)}catch(e){}
       if(DRV.boat&&DRV.b0){
         DRV.boat.position.x=DRV.b0.x;DRV.boat.position.z=DRV.b0.z;DRV.boat.rotation.y=DRV.b0.ry;
@@ -7499,6 +7578,7 @@ errors ${window.__errors.length}${window.__errors.length?`
         var o=DRV.base[i],b=o.b;
         b.min.x=o.x0;b.max.x=o.x1;b.min.z=o.z0;b.max.z=o.z1;
       }
+      if(DRV.lampState&&DRV.lampState.delta)DRV.lampState.delta.set(0,0);
       DRV.boxes=null;DRV.vx=0;DRV.vz=0;DRV.keys={};
     }
     window.addEventListener('keydown',function(e){
@@ -7534,9 +7614,17 @@ errors ${window.__errors.length}${window.__errors.length?`
       var dt=last?Math.min(.08,(ts-last)/1000):.016;last=ts;
       var G=window.__G,p=G&&G.player;
       if(!G||!p||!G.physics)return;
+      initScene(G);
+      // 海上停船后持续托住玩家（不随船移动，因为船已停）
+      if(DRV.afloat&&!DRV.on&&DRV.boat&&p.alive){
+        var dd=Math.hypot(p.pos.x-DRV.boat.position.x,p.pos.z-DRV.boat.position.z);
+        if(dd<4.2){p.pos.y=-0.68;p.vel.y=0;p.onGround=true}
+        else {DRV.afloat=false;label(null,false)}
+      }
       if(!DRV.on){
         var playing=G.game&&G.game.state==='playing';
-        if(playing&&nearBoat(p.pos))label('驾驶小艇',true,0);
+        if(DRV.afloat&&playing)label('已停船 · 点击再次驾驶',true,0);
+        else if(playing&&nearBoat(p.pos))label('驾驶小艇',true,0);
         else if(playing&&inShip(p.pos))label('驾驶撤离艇',true,0);
         else label(null,false);
         return;
@@ -7547,32 +7635,49 @@ errors ${window.__errors.length}${window.__errors.length?`
         exit();return;
       }
       var k=DRV.keys,mv=G.input&&G.input.move;
-      var f=(k.ArrowDown?1:0)-(k.ArrowUp?1:0)-(mv?mv.y:0);
-      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+(mv?mv.x:0);
+      var mx=mv?mv.x:0,my=mv?mv.y:0;
+      // 大船方向同样按人物视角：前进=视线前方
+      var dv=viewDir(p);
+      var f=(k.ArrowUp?1:0)-(k.ArrowDown?1:0)+my;
+      var sd=(k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+mx;
       f=Math.max(-1,Math.min(1,f));sd=Math.max(-1,Math.min(1,sd));
       if(Math.abs(f)<.08)f=0;if(Math.abs(sd)<.08)sd=0;
-      var tvz=f>0?f*BACK:f*FWD, tvx=sd*SIDE;
+      var spd=f<0?BACK:FWD;
+      var tvx=(dv.fx*f*spd)+(dv.rx*sd*SIDE);
+      var tvz=(dv.fz*f*spd)+(dv.rz*sd*SIDE);
       var a=Math.min(1,dt*ACC);
       DRV.vx+=(tvx-DRV.vx)*a;DRV.vz+=(tvz-DRV.vz)*a;
       if(Math.abs(DRV.vx)<.02)DRV.vx=0;
       if(Math.abs(DRV.vz)<.02)DRV.vz=0;
+      if(mv){mv.x=0;mv.y=0}
+      p.vel.x=0;p.vel.z=0;
       var dx=DRV.vx*dt,dz=DRV.vz*dt;
       if(!dx&&!dz)return;
-      // 船位限制在 ±900，给玩家边界（±1000）留出余量
       var nx=Math.max(-900,Math.min(900,DRV.ship.position.x+dx));
       var nz=Math.max(-900,Math.min(900,DRV.ship.position.z+dz));
+      // 岸边/陆地碰撞：大船 AABB 不得进入陆地
+      var test={min:{x:nx+30,y:12,z:nz-82},max:{x:nx+52,y:27,z:nz-13}};
+      if(aabbHit(test,DRV.shoreBox)){nx=DRV.ship.position.x;nz=DRV.ship.position.z;DRV.vx=0;DRV.vz=0}
       dx=nx-DRV.ship.position.x;dz=nz-DRV.ship.position.z;
       if(!dx&&!dz){DRV.vx=0;DRV.vz=0;return}
       DRV.ship.position.x=nx;DRV.ship.position.z=nz;
+      // 所有碰撞盒（每层甲板 + 楼梯/舷梯）随船平移
       var bs=DRV.boxes;
-      for(var i=0;i<bs.length;i++){var b=bs[i].b;b.min.x+=dx;b.max.x+=dx;b.min.z+=dz;b.max.z+=dz}
-      p.pos.x+=dx;p.pos.z+=dz;
-      if(p.lastSafe){p.lastSafe.x+=dx;p.lastSafe.z+=dz}
+      for(var i=0;i<bs.length;i++){var bb=bs[i].b;bb.min.x+=dx;bb.max.x+=dx;bb.min.z+=dz;bb.max.z+=dz}
+      // 窗口亮光/指示灯随船：shader uniform 位移
+      if(DRV.lampState&&DRV.lampState.delta){DRV.lampState.delta.x+=dx;DRV.lampState.delta.y+=dz}
+      // 玩家锁定在船上相对位置，不走动
+      p.pos.x=DRV.ship.position.x+DRV.shipOff.x;
+      p.pos.z=DRV.ship.position.z+DRV.shipOff.z;
+      p.vel.x=0;p.vel.z=0;
+      if(p.lastSafe){p.lastSafe.x=p.pos.x;p.lastSafe.z=p.pos.z}
+      DRV.shipBounds=shipAABB(DRV.ship);
     }
     DRV.reset=reset;DRV.enter=enter;DRV.exit=exit;DRV.enterBoat=enterBoat;DRV.stopBoat=stopBoat;DRV.nearBoat=nearBoat;DRV.tap=tap;DRV.label=label;
     requestAnimationFrame(frame);
     window.__DRIVE=DRV;
   })();
+
   /* ================= v39 玩家第一人称身体（动态骨骼模型） =================
    第一人称低头看自己时显示的是新版 Kimi 动态士兵的下半身：腰胯 + 双腿（带骨骼动画，
    行走前后摆腿、下蹲弯膝、腾空收腿）。用裁剪平面只显示腰部以下，避免上半身挡住视线。
