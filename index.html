@@ -7466,7 +7466,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       p.vel.x=0;p.vel.z=0;
       var dx=DRV.vx*dt,dz=DRV.vz*dt;
       // 船头自动转向人物视角前方（大船不做这一步）
-      var wantY=p.yaw-Math.PI/2,cur=b.rotation.y;
+      var wantY=p.yaw+Math.PI/2,cur=b.rotation.y; // 船头=局部+X，转 ry 后方向=(cos ry,0,-sin ry)，令其对齐视线前方需 ry=yaw+π/2
       var df=((wantY-cur+Math.PI*3)%(Math.PI*2))-Math.PI;
       if(Math.abs(df)>1e-4){
         var st=df*Math.min(1,dt*3.0);
