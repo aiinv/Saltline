@@ -7425,7 +7425,7 @@ errors ${window.__errors.length}${window.__errors.length?`
         p.pos.set(b.position.x,-0.68,b.position.z+0.2);p.vel.set(0,0,0);p.onGround=true;
       }
       DRV.off={x:p.pos.x-b.position.x,z:p.pos.z-b.position.z};
-      label('驾驶中 · 点击停船',true,1);
+      label('按 F 键停止驾驶',true,1);
     }
     function stopBoat(){
       var G=window.__G,p=G&&G.player;
@@ -7437,7 +7437,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       }else{
         // 海上停船：玩家留在甲板上，之后持续托住，直到走上岸或再次驾驶
         if(p){p.pos.y=-0.68;p.vel.set(0,0,0);p.onGround=true}
-        DRV.afloat=true;label('已停船 · 点击再次驾驶',true,0);
+        DRV.afloat=true;label('按 F 键开始驾驶',true,0);
       }
     }
     function boatTick(G,p,dt){
@@ -7555,7 +7555,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       var p=G.player;
       DRV.ship=sh;DRV.boxes=collect(G);DRV.vx=0;DRV.vz=0;DRV.on=true;DRV.mode='ship';
       DRV.shipOff={x:p.pos.x-sh.position.x,z:p.pos.z-sh.position.z};
-      label('驾驶中 · 点击停船',true,1);
+      label('按 F 键停止驾驶',true,1);
     }
     function exit(){
       DRV.on=false;DRV.vx=0;DRV.vz=0;DRV.keys={};
@@ -7623,9 +7623,9 @@ errors ${window.__errors.length}${window.__errors.length?`
       }
       if(!DRV.on){
         var playing=G.game&&G.game.state==='playing';
-        if(DRV.afloat&&playing)label('已停船 · 点击再次驾驶',true,0);
-        else if(playing&&nearBoat(p.pos))label('驾驶小艇',true,0);
-        else if(playing&&inShip(p.pos))label('驾驶撤离艇',true,0);
+        if(DRV.afloat&&playing)label('按 F 键开始驾驶',true,0);
+        else if(playing&&nearBoat(p.pos))label('按 F 键开始驾驶',true,0);
+        else if(playing&&inShip(p.pos))label('按 F 键开始驾驶',true,0);
         else label(null,false);
         return;
       }
