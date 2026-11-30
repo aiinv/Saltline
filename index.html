@@ -7526,8 +7526,13 @@ errors ${window.__errors.length}${window.__errors.length?`
         'opacity:0;pointer-events:none;transition:opacity .18s,background .18s,border-color .18s,color .18s}'+
         '#drv-btn[data-on="1"]{background:rgba(255,179,71,.3);border-color:rgba(255,179,71,.92);color:#ffdcaa}'+
         '#drv-btn:active{transform:translateX(-50%) scale(.96)}'+
-        '@media (pointer:coarse){#drv-btn{bottom:calc(112px + env(safe-area-inset-bottom));'+
-        'padding:13px 22px;font-size:15px}}';
+        /* 手机版：圆形驾驶按钮，放到右侧跳跃键上方（跳跃键 bottom164 高60→顶部224，此处 bottom238 留14px间隙），文字用伪元素显示短文案 */
+        '.is-touch #drv-btn{left:auto;right:calc(20px + var(--sar));bottom:calc(238px + var(--sab));'+
+        'transform:none;width:62px;height:62px;padding:0;border-radius:50%;font-size:0;'+
+        'display:flex;align-items:center;justify-content:center;line-height:1}'+
+        '.is-touch #drv-btn::after{content:"驾驶";font-size:15px;font-weight:600;letter-spacing:.05em}'+
+        '.is-touch #drv-btn[data-on="1"]::after{content:"结束"}'+
+        '.is-touch #drv-btn:active{transform:scale(.94)}';
       document.head.appendChild(st);
       var d=document.createElement('button');
       d.id='drv-btn';d.type='button';d.setAttribute('data-on','0');
