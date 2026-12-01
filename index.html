@@ -7888,6 +7888,10 @@ errors ${window.__errors.length}${window.__errors.length?`
       // 用引擎胶囊碰撞移动过去：防穿墙/穿模，带墙体滑动
       var dx=tx-bp.x,dz=tz-bp.z,dist=Math.hypot(dx,dz);
       var moved=0;
+      // 关键：移动前临时收起队友自己的碰撞盒，否则 moveCapsule 会把队友
+      // 从自己盒中心弹开（实测每帧弹飞 0.68m），导致队友乱跑/跑出视野。
+      // 队友移动完成后再把盒同步回新位置，玩家仍会被这个盒挡住。
+      if(buddyBox)buddyBox.min.y=buddyBox.max.y=-999;
       if(dist>0.15&&G0.physics&&G0.physics.moveCapsule){
         var step=Math.min(dist,3.2*dt);         // 队友速度上限
         _tmpD.set(dx/dist,0,dz/dist);
