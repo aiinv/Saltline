@@ -363,14 +363,7 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
 <style id="relay-touch-fix">
   /* 提示里的“交互”圆圈看起来像按钮：让它真的可以按 */
   .h-prompt .h-key, .h-prompt svg { pointer-events: auto; touch-action: none; cursor: pointer; }
-  /* 竖屏补一条显眼的按住拆除条，位置在提示下方 */
-  .h-cut-strip { position: absolute; left: 50%; top: calc(61% + 56px); transform: translateX(-50%);
-    display: none; pointer-events: auto; touch-action: none; z-index: 8;
-    padding: 10px 18px; border: 1.5px solid var(--signal); border-radius: 3px;
-    background: rgba(11, 13, 15, .8); color: var(--signal);
-    font: 600 14px/1 var(--f-label); letter-spacing: .14em; white-space: nowrap; }
-  .h-cut-strip.active { background: rgba(255, 179, 71, .3); color: #fff3df; }
-  @media (orientation: portrait) { .h-cut-strip.on { display: block; } }
+  @media (orientation: portrait) { }
 </style>
 
 </head>
@@ -7471,12 +7464,19 @@ errors ${window.__errors.length}${window.__errors.length?`
       // 船头自动转向人物视角前方（大船不做这一步）
       var wantY=p.yaw+Math.PI/2,cur=b.rotation.y; // 船头=局部+X，转 ry 后方向=(cos ry,0,-sin ry)，令其对齐视线前方需 ry=yaw+π/2
       var df=((wantY-cur+Math.PI*3)%(Math.PI*2))-Math.PI;
+      var prevRotY=b.rotation.y, prevOffX=DRV.off.x, prevOffZ=DRV.off.z;
       if(Math.abs(df)>1e-4){
         var st=df*Math.min(1,dt*3.0);
         b.rotation.y=cur+st;
         // 玩家相对船的偏移随船头旋转，保持站在船上的同一位置
         var c=Math.cos(st),s=Math.sin(st),ox=DRV.off.x,oz=DRV.off.z;
         DRV.off.x=ox*c+oz*s;DRV.off.z=-ox*s+oz*c;
+        // 若这次旋转让船头伸出岸壁（长轴转向岸、chx 突然变大），回退旋转：
+        // 贴岸时船头被岸挡住转不过来，而不是把整条船瞬间弹开 2m 多。
+        var rotTest=boatAABB(b);
+        if(aabbHit(rotTest,DRV.shoreBox)&&b.position.x<QUAY+rotTest.max.x-rotTest.min.x+0.02){
+          b.rotation.y=prevRotY;DRV.off.x=prevOffX;DRV.off.z=prevOffZ;
+        }
       }
       if(dx||dz){
         var nx=Math.max(-900,Math.min(900,b.position.x+dx));
@@ -7488,8 +7488,11 @@ errors ${window.__errors.length}${window.__errors.length?`
       // 旧代码用固定 BOAT_HW/HL 且只在移动时判定，船头插进岸壁约 2.25m 穿模。
       var test=boatAABB(b);
       if(aabbHit(test,DRV.shoreBox)){
+        // 船体左缘不得越过岸线。用"推到刚好贴合"的钳制，速度归零让船停住；
+        // 配合上面的旋转回退，chx 不再突变，船只会静止贴岸而不会被弹开。
         var chx=test.max.x-test.min.x;
-        b.position.x=Math.max(b.position.x, QUAY+chx+0.02);
+        var wantX=QUAY+chx+0.02;
+        if(b.position.x<wantX)b.position.x=wantX;
         DRV.vx=0;DRV.vz=0;
       }
       // 船甲板碰撞盒随船平移
@@ -7726,13 +7729,18 @@ errors ${window.__errors.length}${window.__errors.length?`
       requestAnimationFrame(tick);
       var p=G.player,st=G.game&&G.game.state;
       var vis=!!(p&&(st==="playing"||st==="paused")&&p.alive!==false);
-      if(root.visible!==vis)root.visible=vis;
-      if(!vis){last=now;return}
+      if(!vis){if(root.visible)root.visible=false;last=now;return}
       var dt=(now-last)/1000;last=now;
       if(!(dt>0)||dt>.08)dt=.016;
 
       G.camera.getWorldDirection(fwd);
       var yaw=Math.atan2(-fwd.x,-fwd.z);
+      // 低头穿模修复：第一人称身体用裁剪平面只留腰部以下，断面在膝盖附近；
+      // 低头俯视(fwd.y 明显为负)时相机会看进这个断面，露出两个发亮的膝盖截面。
+      // 低头超过阈值时隐藏整个第一人称身体，抬头后恢复——绝大多数 FPS 亦如此。
+      var lookDown=fwd.y<-0.42;
+      if(root.visible&&lookDown)root.visible=false;
+      else if(!root.visible&&!lookDown&&vis)root.visible=true;
 
       var v=p.vel||{x:0,y:0,z:0};
       var sp=Math.hypot(v.x||0,v.z||0);
@@ -7893,7 +7901,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       // 队友移动完成后再把盒同步回新位置，玩家仍会被这个盒挡住。
       if(buddyBox)buddyBox.min.y=buddyBox.max.y=-999;
       if(dist>0.15&&G0.physics&&G0.physics.moveCapsule){
-        var step=Math.min(dist,3.2*dt);         // 队友速度上限
+        var step=Math.min(dist,2.2*dt);         // 队友速度上限（常态走路，不再满速冲跑）
         _tmpD.set(dx/dist,0,dz/dist);
         var before={x:bp.x,z:bp.z};
         _tmpV.set(bp.x,bp.y,bp.z);
@@ -7912,10 +7920,14 @@ errors ${window.__errors.length}${window.__errors.length?`
       buddyRoot.rotation.y+=diff*Math.min(1,dt*7);
 
       // 动态骨骼动画：步速随实际位移；有敌人时抬枪瞄准；射击脉冲
-      var sp=Math.min(1,moved/Math.max(1e-4,3.2*dt));
-      // 队友限速 3.2m/s：>1.9m/s 视为冲跑，步幅/前倾/弹跳都区别于走路
-      var vRaw=moved/Math.max(1e-4,dt);
-      var runAmt=Math.max(0,Math.min(1,(vRaw-1.9)/1.3));
+      var vRaw=moved/Math.max(1e-4,dt);   // 实际速度 m/s
+      // 队友跟随速度上限 3.2m/s。旧版用 (vRaw-1.9)/1.3 判冲跑，
+      // 但队友只要移动就几乎总是满速 3.2 → runAmt 恒为 1 → 腿永远在冲跑，
+      // 看起来像疯狂倒腾腿的异常步态。改为按速度分档：
+      //   静止~1.2 站立/慢走、1.2~2.4 正常走、>2.4 才逐步进入冲跑。
+      // 同时跟随速度本身降到 2.2m/s 上限，常态就是自然走路。
+      var sp=Math.max(0,Math.min(1,vRaw/2.2));
+      var runAmt=Math.max(0,Math.min(1,(vRaw-2.4)/0.8));
       phase+=dt*3.4*(.25+sp)*(1+.55*runAmt);
       shootPulse=Math.max(0,shootPulse-dt*6);
       if(window.__rigPose&&BF){
@@ -8094,7 +8106,9 @@ errors ${window.__errors.length}${window.__errors.length?`
 
 <script>
 (function () {
-  var G = null, prompt = null, strip = null, holding = false;
+  // 触屏：把原生交互圆圈(.h-prompt)的长按转成 KeyE，保留拆除能力；
+  // 已删除额外创建的"按住拆除中继"提示条。
+  var G = null, prompt = null, holding = false;
   function gameplay() {
     return !!(window.__G && window.__G.game && window.__G.input &&
       window.__G.game.state === 'playing' && window.__G.input.touch);
@@ -8109,9 +8123,8 @@ errors ${window.__errors.length}${window.__errors.length?`
     if (on === holding) return;
     holding = on;
     key(on ? 'keydown' : 'keyup');
-    if (strip) strip.classList.toggle('active', on);
   }
-  // 触屏按住交互时，若已贴近中继，轻微帮忙对准，避免竖屏窄视口难以瞄准导致进度回退
+  // 贴近中继时轻微帮忙对准，避免竖屏窄视口难以瞄准导致进度回退
   function assist() {
     if (!holding || !gameplay()) return;
     G = window.__G;
@@ -8131,45 +8144,28 @@ errors ${window.__errors.length}${window.__errors.length?`
   function bind() {
     prompt = document.querySelector('.h-prompt');
     if (!prompt) { setTimeout(bind, 200); return; }
-    strip = document.createElement('button');
-    strip.className = 'h-cut-strip';
-    strip.type = 'button';
-    strip.textContent = '按住拆除中继';
-    strip.setAttribute('aria-label', '按住拆除中继');
-    document.getElementById('ui').appendChild(strip);
-
     function start(e) {
       if (!gameplay()) return;
-      e.preventDefault();
+      if (e.preventDefault) e.preventDefault();
       if (e.stopPropagation) e.stopPropagation();
       hold(true);
     }
     function end(e) {
       if (!holding) return;
-      e.preventDefault();
+      if (e.preventDefault) e.preventDefault();
       if (e.stopPropagation) e.stopPropagation();
       hold(false);
     }
-    [prompt, strip].forEach(function (el) {
-      el.addEventListener('touchstart', start, { passive: false });
-      el.addEventListener('touchend', end, { passive: false });
-      el.addEventListener('touchcancel', end, { passive: false });
-      el.addEventListener('mousedown', start);
-      el.addEventListener('mouseup', end);
-      el.addEventListener('mouseleave', end);
-    });
-    function sync() {
-      var on = gameplay() && prompt.classList.contains('on');
-      strip.classList.toggle('on', !!on);
-      if (!on && holding) hold(false);
-    }
-    if (window.MutationObserver) {
-      new MutationObserver(sync).observe(prompt, { attributes: true, attributeFilter: ['class'] });
-    }
-    setInterval(sync, 250);
+    prompt.addEventListener('touchstart', start, { passive: false });
+    prompt.addEventListener('touchend', end, { passive: false });
+    prompt.addEventListener('touchcancel', end, { passive: false });
+    prompt.addEventListener('mousedown', start);
+    prompt.addEventListener('mouseup', end);
+    prompt.addEventListener('mouseleave', end);
     requestAnimationFrame(function loop() { assist(); requestAnimationFrame(loop); });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  if (document.readyState === 'loading') document
+    .addEventListener('DOMContentLoaded', bind);
   else bind();
 })();
 </script>
