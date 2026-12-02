@@ -6627,15 +6627,19 @@ window.__rigPose = function(rig, opts){
   var kneeBase=0.05+0.10*run;
   function leg(sh){
     if(opts.ikLegs){
-      // 任务8：融合旧下半身模型的 IK 脚踩地运动状态。
-      // 髋枢轴 y=.912、膝 .498、踝 .132；两段 IK 反解让支撑期脚贴地、摆动期抬脚。
+      // 修复：脚踝走椭圆轨迹——支撑期贴地、摆动期鞋底真正离地抬起。
+      // 旧版把 stride(弧度) 误当米用，d 全程超腿长被 clamp，腿绷直脚不动（拖地）。
+      // 髋枢轴 y≈.912、膝 .498、踝 .132；腿长 L1+L2≈.78。
       var a=ph+sh;
-      var zf=stride*Math.cos(a);
-      var lift=Math.max(0,-Math.sin(a))*(0.05+0.11*run)*move;
-      var dz=zf, dy=(0.132+lift)-0.912;
+      var swing=Math.max(0,-Math.sin(a));            // 摆动期峰值=1
+      var A=(0.15+0.11*run)*move;                    // 前后摆幅(米)：走.15 跑.26
+      var dz=A*Math.cos(a);
+      var footY=0.16+0.15*swing*move;                // 脚踝高度：贴地.16 → 摆动抬到.31
+      var hipY=0.90-0.04*move;                       // 走路髋略下沉，给屈膝留余量
+      var dy=footY-hipY;
       var L1=0.414,L2=0.366;
       var d=Math.sqrt(dz*dz+dy*dy);
-      d=Math.max(Math.abs(L1-L2)+0.02,Math.min(L1+L2-0.015,d));
+      d=Math.max(Math.abs(L1-L2)+0.02,Math.min(L1+L2-0.01,d));
       var phi=Math.atan2(-dz,-dy);
       var al=Math.acos(Math.max(-1,Math.min(1,(L1*L1+d*d-L2*L2)/(2*L1*d))));
       var be=Math.acos(Math.max(-1,Math.min(1,(L2*L2+d*d-L1*L1)/(2*L2*d))));
@@ -6654,8 +6658,9 @@ window.__rigPose = function(rig, opts){
   A.LLegUpper={x:L.hip};   A.RLegUpper={x:R.hip};
   A.LLegCalf ={x:L.knee};  A.RLegCalf ={x:R.knee};
   A.LLegAnkle={x:L.ankle}; A.RLegAnkle={x:R.ankle};
-  A.LLegToe1 ={x:0.10*Math.max(0,-c)*move};
-  A.RLegToe1 ={x:0.10*Math.max(0, c)*move};
+  var toeLift=opts.ikLegs?0.18:0;
+  A.LLegToe1 ={x:(0.10*Math.max(0,-c)+toeLift*Math.max(0,-Math.sin(ph)))*move};
+  A.RLegToe1 ={x:(0.10*Math.max(0, c)+toeLift*Math.max(0, Math.sin(ph)))*move};
   if(crouch>0){
     A.LLegUpper.x+=0.62*crouch; A.RLegUpper.x+=0.62*crouch;
     A.LLegCalf.x +=1.05*crouch; A.RLegCalf.x +=1.05*crouch;
