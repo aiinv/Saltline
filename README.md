@@ -8,21 +8,22 @@
 | --- | --- |
 | 新版 | https://aiinv.github.io/Saltline/ |
 
+新版为唯一入口，后续所有更新直接覆盖同一地址。
 
 ## 模型检视页（十个入口）
 
-在任意版本地址后追加 `?show=<模块名>`，即可绕过游戏流程，直接进入对应模块的独立展示场景。例如：
+在新版地址后追加 `?show=<模块名>`，即可绕过游戏流程，直接进入对应模块的独立展示场景。例如：
 
 ```
 https://aiinv.github.io/Saltline/?show=mats
-https://aiinv.github.io/Saltline/lowlatency.html?show=mats
+https://aiinv.github.io/Saltline/?show=player&char=buddy&ppose=walk
 ```
 
 十个入口如下：
 
 | 入口 | 展示内容 | 常用附加参数 |
 | :--- | :--- | :--- |
-| `?show=player` | **人物全身视检**：士兵模型，正面／侧面／背面／低角度／俯视／行走／冲跑／下蹲／瞄准／射击／第一人称低头共 11 种姿态；行走与冲跑为动态骨骼动画，全身共用一套骨架 | `&char=buddy\|player`<br>`&ppose=walk\|run\|...`<br>详见下方「人物视检参数」 |
+| `?show=player` | **人物全身视检**：士兵模型，正面／侧面／背面／低角度／俯视／行走／冲跑／下蹲／瞄准／射击／第一人称低头共 11 种姿态；行走与冲跑为动态骨骼动画（摆动期鞋底离地），全身共用一套骨架 | `&char=buddy\|player`<br>`&ppose=walk\|run\|...`<br>详见下方「人物视检参数」 |
 | `?show=mats` | **材质库**：以球体、地面、立方体三种载体陈列程序化材质（金属、油漆、木材、混凝土、玻璃、网布等），含贴花预览 | `&only=paint_red,steel`<br>按材质名筛选，逗号分隔 |
 | `?show=props` | **场景道具**：集装箱（20 尺／40 尺／高柜）、隔离墩、灯杆、发电机、垃圾箱、工具车，按尺寸自动排布 | `&names=container20,light_mast`<br>按道具名筛选 |
 | `?show=enemies` | **敌人单位**：机械猎犬与机械飞鸥的静态、巡逻、战斗姿态 | `&eshow=gull\|hound`<br>另有 `fight\|dead\|both`，默认 `both` |
@@ -44,11 +45,11 @@ https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
 
 | 参数 | 取值 | 说明 |
 | :--- | :--- | :--- |
-| `&char=` | `player`（默认）／`buddy` | 突击队员（冷蓝）／护送队友（沙黄），两者共用同一套骨骼，仅配色不同；按 `9` 可现场切换 |
-| `&ppose=` | `front`（默认）／`side`／`back`／`low`／`top`／`walk`／`run`／`crouch`／`aim`／`shoot`／`fp` | 姿态与机位；`low` 低角度专看靴子，`fp` 为第一人称低头 |
+| `&char=` | `player`（默认）／`buddy` | 突击队员（冷蓝）／护送队友（沙黄），两者共用同一套 Kimi 骨骼，仅配色不同；按 `9` 可现场切换 |
+| `&ppose=` | `front`（默认）／`side`／`back`／`low`／`top`／`walk`／`run`／`crouch`／`aim`／`shoot`／`fp` | 姿态与机位；`low` 低角度专看靴子，`fp` 为第一人称低头（游戏内实拍同款） |
 | `&spin=` | `1` | 自动缓慢旋转展示（默认关闭，可拖动手动旋转） |
 
-- **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑摆动；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
+- **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑摆动期鞋底会离地（约 11–13cm），支撑脚贴地；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
 - **键盘操作**：`1`–`8` 切换视角（front/side/back/low/top/walk/crouch/fp），`R` 冲跑、`A` 瞄准、`F` 射击、`9` 切换人物、`方向键` 微调机位；鼠标拖动旋转、滚轮缩放。
 - 姿态与人物会实时写回地址栏，方便复制分享当前视角。
 
@@ -73,18 +74,20 @@ https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
 
 | 参数 | 作用 |
 | --- | --- |
-| `?fast=1` | 低延时版专属：低画质 + 关体积光/AO/辉光 + 关动态分辨率 + 像素比上限 1 |
-| `?show=<模块>` | 进入上表所列的模型检视页 |
+| `?show=<模块>` | 进入上表所列的模型检视页（`mats`/`props`/`enemies`/`weapon`/`fx`/`render`/`ground`/`backdrop`/`level`/`player`） |
 | `?q=low\|medium\|high\|ultra` | 指定画质档位 |
-| `?tex=256` | 缩小程序化纹理尺寸 |
-| `?vol=0` / `?ao=0` / `?bloom=0` | 关闭体积光 / AO / 辉光 |
-| `?post=0` | 关闭整条后处理链，延迟最低、画质下降明显 |
-| `?dynres=0` | 关闭动态分辨率，锁定当前分辨率 |
-| `?dpr=N` | 设置设备像素比上限（低延时版专属，默认 2） |
+| `?bench` | 显示性能测试面板（帧时间、GPU、draw call）；同时自动开启 `?noaudio=1` 与 `?autostart=1` |
 | `?noaudio=1` | 跳过音频合成 |
-| `?bench` | 显示性能测试面板（帧时间、GPU、draw call） |
+| `?autostart=1` | 跳过标题菜单直接进入关卡 |
+| `?noweapon=1` | 隐藏手中武器（便于观察角色本体与第一人称视角） |
+| `?seed=<数值>` | 固定随机种子，用于复现同一场景布局 |
+| `?delay=<秒>` | 设定敌人刷新间隔（秒） |
+| `?regen=<数值>` / `?heal=<数值>` | 调整生命回复速率 |
+| `?wet=<数值>` | 调整地面湿度／积水表现 |
 
-参数可组合，例如：`?fast=1&bench`、`?q=medium&dynres=0`、`?show=enemies&eshow=fight`。
+参数可组合，例如：`?bench`、`?q=medium&noaudio=1`、`?show=enemies&eshow=fight`、`?autostart=1&seed=42`。
+
+各检视页自身的参数（`&char=`、`&ppose=`、`&eshow=`、`&wpose=` 等）见上文速查表。
 
 ## 浏览器要求
 
