@@ -23,7 +23,7 @@ https://aiinv.github.io/Saltline/?show=player&char=buddy&ppose=walk
 
 | 入口 | 展示内容 | 常用附加参数 |
 | :--- | :--- | :--- |
-| `?show=player` | **人物全身视检**：士兵模型，正面／侧面／背面／低角度／俯视／行走／冲跑／下蹲／瞄准／射击／第一人称低头共 11 种姿态；行走与冲跑为动态骨骼动画（摆动期鞋底离地），全身共用一套骨架 | `&char=buddy\|player`<br>`&ppose=walk\|run\|...`<br>详见下方「人物视检参数」 |
+| `?show=player` | **人物全身视检**：士兵模型，正面／侧面／背面／低角度／俯视／行走／冲跑／下蹲／跳跃／瞄准／射击／第一人称低头共 12 种姿态； | `&char=buddy\|player`<br>`&ppose=walk\|run\|...`<br>详见下方「人物视检参数」 |
 | `?show=mats` | **材质库**：以球体、地面、立方体三种载体陈列程序化材质（金属、油漆、木材、混凝土、玻璃、网布等），含贴花预览 | `&only=paint_red,steel`<br>按材质名筛选，逗号分隔 |
 | `?show=props` | **场景道具**：集装箱（20 尺／40 尺／高柜）、隔离墩、灯杆、发电机、垃圾箱、工具车，按尺寸自动排布 | `&names=container20,light_mast`<br>按道具名筛选 |
 | `?show=enemies` | **敌人单位**：机械猎犬与机械飞鸥的静态、巡逻、战斗姿态 | `&eshow=gull\|hound`<br>另有 `fight\|dead\|both`，默认 `both` |
@@ -45,11 +45,11 @@ https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
 
 | 参数 | 取值 | 说明 |
 | :--- | :--- | :--- |
-| `&char=` | `player`（默认）／`buddy` | 突击队员（冷蓝）／护送队友（沙黄），两者共用同一套 Kimi 骨骼，仅配色不同；按 `9` 可现场切换 |
-| `&ppose=` | `front`（默认）／`side`／`back`／`low`／`top`／`walk`／`run`／`crouch`／`aim`／`shoot`／`fp` | 姿态与机位；`low` 低角度专看靴子，`fp` 为第一人称低头（游戏内实拍同款） |
+| `&char=` | `player`（默认）／`buddy` | 突击队员（冷蓝）／护送队友（沙黄），两者共用同一套骨骼，仅配色不同；按 `9` 可现场切换 |
+| `&ppose=` | `front`（默认）／`side`／`back`／`low`／`top`／`walk`／`run`／`crouch`／`aim`／`shoot`／`fp` | 姿态与机位；`low` 低角度专看靴子，`fp` 为第一人称低头 |
 | `&spin=` | `1` | 自动缓慢旋转展示（默认关闭，可拖动手动旋转） |
 
-- **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑摆动期间单个鞋脚部位离地（约10–30cm）另一脚贴地支撑；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
+- **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
 - **键盘操作**：`1`–`8` 切换视角（front/side/back/low/top/walk/crouch/fp），`R` 冲跑、`A` 瞄准、`F` 射击、`9` 切换人物、`方向键` 微调机位；鼠标拖动旋转、滚轮缩放。
 - 姿态与人物会实时写回地址栏，方便复制分享当前视角。
 
