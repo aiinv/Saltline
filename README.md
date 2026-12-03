@@ -8,7 +8,6 @@
 | --- | --- |
 | 新版 | https://aiinv.github.io/Saltline/ |
 
-新版为唯一入口，后续所有更新直接覆盖同一地址。
 
 ## 模型检视页（十个入口）
 
@@ -19,11 +18,11 @@ https://aiinv.github.io/Saltline/?show=mats
 https://aiinv.github.io/Saltline/?show=player&char=buddy&ppose=walk
 ```
 
-十个入口如下：
+入口如下：
 
 | 入口 | 展示内容 | 常用附加参数 |
 | :--- | :--- | :--- |
-| `?show=player` | **人物全身视检**：士兵模型，正面／侧面／背面／低角度／俯视／行走／冲跑／下蹲／跳跃／瞄准／射击／第一人称低头共 12 种姿态； | `&char=buddy\|player`<br>`&ppose=walk\|run\|...`<br>详见下方「人物视检参数」 |
+| `?show=player` | **人物全身视检**：士兵模型，正面／侧面／背面／低角度／俯视／行走／冲跑／下蹲／跳跃／瞄准／射击／第一人称低头姿态； | `&char=buddy\|player`<br>`&ppose=walk\|run\|...`<br>详见下方「人物视检参数」 |
 | `?show=mats` | **材质库**：以球体、地面、立方体三种载体陈列程序化材质（金属、油漆、木材、混凝土、玻璃、网布等），含贴花预览 | `&only=paint_red,steel`<br>按材质名筛选，逗号分隔 |
 | `?show=props` | **场景道具**：集装箱（20 尺／40 尺／高柜）、隔离墩、灯杆、发电机、垃圾箱、工具车，按尺寸自动排布 | `&names=container20,light_mast`<br>按道具名筛选 |
 | `?show=enemies` | **敌人单位**：机械猎犬与机械飞鸥的静态、巡逻、战斗姿态 | `&eshow=gull\|hound`<br>另有 `fight\|dead\|both`，默认 `both` |
