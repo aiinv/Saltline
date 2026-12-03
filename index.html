@@ -6689,30 +6689,37 @@ window.__rigPose = function(rig, opts){
     var knee=kneeBase+kneeAmp*swing;
     hip=hip*(1-crouch)+(-0.92)*crouch;
     knee=knee*(1-crouch)+1.65*crouch;
-    hip=hip*(1-jump)+(-0.62)*jump;
-    knee=knee*(1-jump)+1.35*jump;
-    var ankle=-(hip+knee)+(0.045*swing*move)*(1-crouch)*(1-jump)+0.10*jump;
-    return {hip:hip,knee:knee,ankle:ankle,swing:swing};
+    // 腾空：蹬伸后腿完全伸直（旧版收腿，改为直腿起跳）
+    hip=hip*(1-jump)+0.015*jump;
+    knee=knee*(1-jump)+0.015*jump;
+    // 脚掌滚动：前摆脚尖上抬(Toe1负角)，后摆后跟抬起(Ankle正角)，落地放平
+    var rollF=Math.max(0,sa)*move*(1-crouch)*(1-jump);
+    var rollB=Math.max(0,-sa)*move*(1-crouch)*(1-jump);
+    var ankle=-(hip+knee)+(0.045*swing*move)*(1-crouch)*(1-jump)+0.16*rollB+0.015*jump;
+    return {hip:hip,knee:knee,ankle:ankle,swing:swing,rollF:rollF,rollB:rollB};
   }
   var L=leg(0),R=leg(Math.PI);
   A.LLegUpper={x:L.hip}; A.RLegUpper={x:R.hip};
   A.LLegCalf={x:L.knee}; A.RLegCalf={x:R.knee};
   A.LLegAnkle={x:L.ankle}; A.RLegAnkle={x:R.ankle};
-  A.LLegToe1={x:0}; A.RLegToe1={x:0};
+  // 脚尖上抬由脚趾骨实现（实测 Toe1 负角只抬鞋尖、后跟不动，正是脚跟先着地的姿态）
+  A.LLegToe1={x:-0.30*L.rollF+0.05*L.rollB};
+  A.RLegToe1={x:-0.30*R.rollF+0.05*R.rollB};
 
-  // 瞄准时上身转成稳定射击站姿，头部反向补偿、始终看向枪口方向。
-  // 只转锁骨可保持原始双手握持关系；后坐同时作用于两臂与躯干，枪不再独立乱动。
-  var aimYaw=-1.08*aim;
+  // 瞄准/射击：正面对前方（旧版侧身 62°，不符合射击姿势），枪端平指向正前。
+  // 实测：抬锁骨 .75 + 上臂 -.15 + 前臂 -.35 → 枪管仰角约 -7°（近水平），枪身横在胸前。
+  // 前手（左臂）肘部向下弯曲托住护木，形成标准据枪姿势；后坐作用于肩与躯干。
   A.Pelvis={z:0};
-  A.Spine1={x:br+0.018*move+0.15*run*(1-0.60*back)-0.075*back*move-0.030*shoot,z:aimYaw+0.016*s*move*(1-run)};
+  A.Spine1={x:br+0.018*move+0.15*run*(1-0.60*back)-0.075*back*move-0.030*shoot,z:0.016*s*move*(1-run)};
   A.Spine2={x:0.040*run,z:0};
   A.Spine3={x:br*0.5+0.025*run,z:0};
-  A.NeckHead={x:-0.10*run-0.025*shoot,z:-aimYaw};
-  var lift=0.70*aim+0.055*shoot;
+  A.NeckHead={x:-0.10*run-0.025*shoot,z:0};
+  var lift=0.75*aim+0.055*shoot;
   A.RArmCollarbone={x:-lift};
   A.LArmCollarbone={x:-lift};
-  A.RArmUpper1={x:0}; A.RArmForearm1={x:0};
-  A.LArmUpper1={x:0}; A.LArmForearm1={x:0};
+  A.RArmUpper1={x:-0.15*aim};  A.RArmForearm1={x:-0.35*aim};
+  // 前手（左臂）：上臂下压 + 前臂上收 → 肘部沉到肩下、手掌抬到护木下缘（实测手 y1.50 / 枪底 1.56）
+  A.LArmUpper1={x:0.20*aim};   A.LArmForearm1={x:-0.55*aim};
 
   rig.setAngles(A);
 
@@ -6828,7 +6835,9 @@ function LP(i){
     jump :{dir:[.95,.16,-.30],d:4.10,fov:32,leg:"jump"},
     aim   :{dir:[.95,.10,-.30],d:4.15,fov:32,leg:"aim"},
     shoot :{dir:[.95,.10,-.30],d:4.05,fov:32,leg:"shoot"},
-    fp    :{eye:[0,1.68,.02],tgt:[0,.10,-.44],fov:74,leg:"stand"}
+    // 第一人称低头：相机落在胸前正前方 30cm、胸口高度，向下俯瞰全身。
+    // 相机在体外所以不会穿模；同时不再裁剪上半身，看到的是完整模型。
+    fp    :{eye:[0,1.34,-.66],tgt:[0,.16,-.36],fov:74,leg:"stand"}
   };
   if(isGLB&&DIST){
     Object.keys(POSE).forEach(function(k){
@@ -6838,7 +6847,7 @@ function LP(i){
   var NAMES=["front","side","back","low","top","walk","crouch","fp"];
   var LABEL={front:"正面",side:"侧面",back:"背面",low:"低角度（看靴子）",top:"俯视",
              walk:"行走（正常步态）",run:"冲跑（前倾大步幅）",crouch:"下蹲",jump:"跳跃（腾空收腿）",
-             aim:"侧身穿枪瞄准（双手握枪）",shoot:"射击瞬间（整体后坐）",
+             aim:"正面端枪瞄准（枪端平指向正前）",shoot:"射击瞬间（枪口上跳后坐）",
              fp:"第一人称低头（游戏内实拍同款）"};
 
   var cur="front",phase=0,az=0,el=0,zoom=1,drag=false,px=0,py=0;
@@ -6855,7 +6864,8 @@ function LP(i){
     var cd=new T.Vector3();i.camera.getWorldDirection(cd);cd.y=0;
     if(cd.lengthSq()<1e-8)cd.set(0,0,1);
     cd.normalize();
-    var rx=cd.z,rz=-cd.x;                    // 相机右侧
+    // 相机右侧 = forward × up：相机朝 +Z 时屏幕右方是世界 -X（旧版符号反了，左右颠倒）
+    var rx=-cd.z,rz=cd.x;
     var dx=cd.x*f+rx*s,dz=cd.z*f+rz*s,dl=Math.hypot(dx,dz);
     if(dl>1e-4){dx/=dl;dz/=dl}
     var backOnly=(f<0&&s===0);
@@ -6901,7 +6911,7 @@ function LP(i){
       window.__rigPose(FB,{move:moveAmt,run:runAmt,back:mv.back,aim:0,phase:mv.phase,
         crouch:absorb,jump:mv.jump,jumpHeight:mv.y,breath:mv.phase*.5});
     }
-    root.position.set(mv.x,mv.y+(cur==="fp"?-.32:0),mv.z);
+    root.position.set(mv.x,mv.y,mv.z);
     mv.yaw=root.rotation.y;
     mv.active=(moving||mv.jstate!==0||!mv.ground||mv.speed>.01||mv.back>.02||mv.crouch>.02);
     window.__loco=mv;window.__locoKeys=keys;
@@ -6935,23 +6945,22 @@ function LP(i){
     if(FB&&FB.upper){
       // GLB 是单一蒙皮网格，无法只隐藏上半身；用 clipping plane 裁掉 y>1.02 的部分
       if(isGLB){
-        root.position.set(0,0,name==="fp"?-.32:0);
+        root.position.set(0,0,0);
         root.traverse(function(o){
           if(o.isMesh&&o.material){
             var ms=Array.isArray(o.material)?o.material:[o.material];
             ms.forEach(function(mt){
               if(mt.clippingPlanes==null&&!mt.userData.clipInit){mt.userData.clipInit=true}
-              // 只裁士兵蒙皮；腰部封闭面本身不裁，避免第一人称看到空心裤管。
-              mt.clippingPlanes=(name==="fp"&&!o.userData.fpCap)?[new T.Plane(new T.Vector3(0,-1,0),.90)]:[];
-              mt.side=(name==="fp")?T.DoubleSide:T.FrontSide;
+              // 不再裁剪：第一人称相机已移到体外，全身模型完整显示，无穿模
+              mt.clippingPlanes=[];
+              mt.side=T.FrontSide;
               mt.needsUpdate=true;
             });
           }
         });
-        if(FB.gunMesh)FB.gunMesh.visible=name!=="fp";
-        if(FB.fpCap)FB.fpCap.visible=name==="fp";
-        if(i.renderer)i.renderer.localClippingEnabled=true;
-      }else FB.upper.visible=(name!=="fp");
+        if(FB.gunMesh)FB.gunMesh.visible=true;
+        if(FB.fpCap)FB.fpCap.visible=false;
+      }else FB.upper.visible=true;
     }
     if(p.leg==="crouch"){
       var k=ik(.30);
@@ -7032,7 +7041,7 @@ function LP(i){
   function refresh(){
     setPose(cur);
     place();
-    hud.textContent=(kind==="buddy"?"护送队友":"突击队员")+" · "+cur+"（"+(LABEL[cur]||"")+"）\n方向键 走位 · Shift 加速跑 · Space 跳跃 · C 下蹲 · 1-8 预设视角 · 9 换人 · 拖动旋转 / 滚轮缩放";
+    hud.textContent=(kind==="buddy"?"护送队友":"突击队员")+" · "+cur+"（"+(LABEL[cur]||"")+"）\n方向键 / WASD 走位 · Shift 加速跑 · Space 跳跃 · C 下蹲 · Q 瞄准 · F 射击 · 1-8 预设视角 · 9 换人 · 拖动旋转 / 滚轮缩放";
     syncUrl();
   }
 
@@ -7062,23 +7071,33 @@ function LP(i){
     dom.addEventListener("pointercancel",stop);
     dom.addEventListener("wheel",function(e){
       e.preventDefault();
-      zoom=Math.max(.4,Math.min(2.6,zoom*(e.deltaY>0?.08:-.08)));
+      // 平滑指数缩放：旧版每次固定 ±8% 且未处理 deltaMode，触控板/高精度滚轮会突跳。
+      var dy=e.deltaY;
+      if(e.deltaMode===1)dy*=16;else if(e.deltaMode===2)dy*=100;
+      dy=Math.max(-240,Math.min(240,dy));
+      zoom=Math.max(.35,Math.min(3.0,zoom*Math.exp(dy*0.0011)));
       place();
     },{passive:false});
+    // 方向键与 WASD 都可走位（A 原为瞄准快捷键，已让位给左移，瞄准改 Q）
+    function moveKey(k){
+      if(k==="ArrowLeft"||k==="a")return "left";
+      if(k==="ArrowRight"||k==="d")return "right";
+      if(k==="ArrowUp"||k==="w")return "up";
+      if(k==="ArrowDown"||k==="s")return "down";
+      return null;
+    }
     window.addEventListener("keydown",function(e){
-      var k=e.key;
-      if(k==="ArrowLeft"){keys.left=1;e.preventDefault()}
-      else if(k==="ArrowRight"){keys.right=1;e.preventDefault()}
-      else if(k==="ArrowUp"){keys.up=1;e.preventDefault()}
-      else if(k==="ArrowDown"){keys.down=1;e.preventDefault()}
-      else if(k===" "||k==="Spacebar"){if(!e.repeat)keys.jump=1;e.preventDefault()}
-      else if(k==="c"||k==="C"){keys.crouch=1}
+      var k=e.key,kl=(k.length===1?k.toLowerCase():k);
+      var mk=moveKey(kl);
+      if(mk){keys[mk]=1;e.preventDefault();return}
+      if(k===" "||k==="Spacebar"){if(!e.repeat)keys.jump=1;e.preventDefault()}
+      else if(kl==="c"){keys.crouch=1}
       else if(k==="Shift"){keys.sprint=1}
-      else if(k>="1"&&k<="8"){pick(NAMES[+k-1])}
-      else if(k==="r"||k==="R"){pick("run")}
-      else if(k==="a"||k==="A"){pick("aim")}
-      else if(k==="f"||k==="F"){pick("shoot")}
-      else if(k==="9"){
+      else if(kl>="1"&&kl<="8"){pick(NAMES[+kl-1])}
+      else if(kl==="r"){pick("run")}
+      else if(kl==="q"){pick("aim")}
+      else if(kl==="f"){pick("shoot")}
+      else if(kl==="9"){
         var u=new URL(location.href);
         u.searchParams.set("show","player");
         u.searchParams.set("char",kind==="buddy"?"player":"buddy");
@@ -7086,13 +7105,11 @@ function LP(i){
       }
     });
     window.addEventListener("keyup",function(e){
-      var k=e.key;
-      if(k==="ArrowLeft")keys.left=0;
-      else if(k==="ArrowRight")keys.right=0;
-      else if(k==="ArrowUp")keys.up=0;
-      else if(k==="ArrowDown")keys.down=0;
-      else if(k===" "||k==="Spacebar")keys.jump=0;
-      else if(k==="c"||k==="C")keys.crouch=0;
+      var k=e.key,kl=(k.length===1?k.toLowerCase():k);
+      var mk=moveKey(kl);
+      if(mk){keys[mk]=0;return}
+      if(k===" "||k==="Spacebar")keys.jump=0;
+      else if(kl==="c")keys.crouch=0;
       else if(k==="Shift")keys.sprint=0;
     });
   }
@@ -7125,7 +7142,7 @@ function LP(i){
       }else if(mv.active){
         mv.active=false;setPose(cur);
         if(mv.yaw!=null)root.rotation.y=mv.yaw;
-        root.position.set(mv.x,mv.y+(cur==="fp"?-.32:0),mv.z);
+        root.position.set(mv.x,mv.y,mv.z);
         place();
       }else if(cur==="walk"||cur==="run"){phase+=dt*(cur==="run"?5.2:3.2);stepPose()}
     }
