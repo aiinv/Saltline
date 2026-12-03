@@ -49,7 +49,7 @@ https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
 | `&ppose=` | `front`（默认）／`side`／`back`／`low`／`top`／`walk`／`run`／`crouch`／`aim`／`shoot`／`fp` | 姿态与机位；`low` 低角度专看靴子，`fp` 为第一人称低头（游戏内实拍同款） |
 | `&spin=` | `1` | 自动缓慢旋转展示（默认关闭，可拖动手动旋转） |
 
-- **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑摆动期鞋底会离地（约 11–13cm），支撑脚贴地；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
+- **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑摆动期鞋脚部位会离地（约10–30cm）另一脚贴地支撑；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
 - **键盘操作**：`1`–`8` 切换视角（front/side/back/low/top/walk/crouch/fp），`R` 冲跑、`A` 瞄准、`F` 射击、`9` 切换人物、`方向键` 微调机位；鼠标拖动旋转、滚轮缩放。
 - 姿态与人物会实时写回地址栏，方便复制分享当前视角。
 
