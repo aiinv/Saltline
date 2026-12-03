@@ -13,7 +13,7 @@
 
 原版保留原始渲染逻辑，低延时版降低了默认 high 档负载、加快动态分辨率收敛、减少阴影更新频率，并新增 `?fast=1`。
 
-## 模型检视页（九个入口）
+## 模型检视页（十个入口）
 
 在任意版本地址后追加 `?show=<模块名>`，即可绕过游戏流程，直接进入对应模块的独立展示场景。例如：
 
@@ -22,10 +22,11 @@ https://aiinv.github.io/Saltline/?show=mats
 https://aiinv.github.io/Saltline/lowlatency.html?show=mats
 ```
 
-九个入口如下：
+十个入口如下：
 
 | 入口 | 展示内容 | 常用附加参数 |
 | :--- | :--- | :--- |
+| `?show=player` | **人物全身视检**：Kimi 战术士兵模型，正面／侧面／背面／低角度／俯视／行走／冲跑／下蹲／瞄准／射击／第一人称低头共 11 种姿态；行走与冲跑为动态骨骼动画（摆动期鞋底离地），全身共用一套骨架 | `&char=buddy\|player`<br>`&ppose=walk\|run\|...`<br>详见下方「人物视检参数」 |
 | `?show=mats` | **材质库**：以球体、地面、立方体三种载体陈列程序化材质（金属、油漆、木材、混凝土、玻璃、网布等），含贴花预览 | `&only=paint_red,steel`<br>按材质名筛选，逗号分隔 |
 | `?show=props` | **场景道具**：集装箱（20 尺／40 尺／高柜）、隔离墩、灯杆、发电机、垃圾箱、工具车，按尺寸自动排布 | `&names=container20,light_mast`<br>按道具名筛选 |
 | `?show=enemies` | **敌人单位**：机械猎犬与机械飞鸥的静态、巡逻、战斗姿态 | `&eshow=gull\|hound`<br>另有 `fight\|dead\|both`，默认 `both` |
@@ -36,8 +37,28 @@ https://aiinv.github.io/Saltline/lowlatency.html?show=mats
 | `?show=backdrop` | **远景与天空**：起重机、货轮、疏散艇、天空盒四个独立镜头 | `&bshow=crane\|ship`<br>另有 `boat\|sky`，默认 `crane` |
 | `?show=level` | **完整关卡**：集装箱堆场、仓库、码头与中继站的整场景，可观察布局与动态更新 | `&cam=`、`&fov=` |
 
+### 人物视检（`?show=player`）
+
+直接在地址后拼接参数即可进入对应人物与姿态，例如：
+
+```
+https://aiinv.github.io/Saltline/?show=player&char=buddy&ppose=walk
+https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
+```
+
+| 参数 | 取值 | 说明 |
+| :--- | :--- | :--- |
+| `&char=` | `player`（默认）／`buddy` | 突击队员（冷蓝）／护送队友（沙黄），两者共用同一套 Kimi 骨骼，仅配色不同；按 `9` 可现场切换 |
+| `&ppose=` | `front`（默认）／`side`／`back`／`low`／`top`／`walk`／`run`／`crouch`／`aim`／`shoot`／`fp` | 姿态与机位；`low` 低角度专看靴子，`fp` 为第一人称低头（游戏内实拍同款） |
+| `&spin=` | `1` | 自动缓慢旋转展示（默认关闭，可拖动手动旋转） |
+
+- **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑摆动期鞋底会离地（约 11–13cm），支撑脚贴地；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
+- **键盘操作**：`1`–`8` 切换视角（front/side/back/low/top/walk/crouch/fp），`R` 冲跑、`A` 瞄准、`F` 射击、`9` 切换人物、`方向键` 微调机位；鼠标拖动旋转、滚轮缩放。
+- 姿态与人物会实时写回地址栏，方便复制分享当前视角。
+
 ### 检视页参数速查（完整枚举）
 
+- **人物** `&char=`：`player`（默认）｜`buddy`；`&ppose=`：`front`（默认）｜`side`｜`back`｜`low`｜`top`｜`walk`｜`run`｜`crouch`｜`aim`｜`shoot`｜`fp`；另有 `&spin=1`
 - **敌人** `&eshow=`：`gull`（飞鸥）｜`hound`（猎犬）｜`fight`（战斗）｜`dead`（死亡）｜`both`（默认）
 - **武器** `&wpose=`：`hip`（默认）｜`ads`｜`fire`｜`reload`｜`empty`｜`sprint`｜`side`｜`right`｜`top`｜`hands`｜`rhand`｜`muzzle`｜`optic`｜`lower`；另有 `&wt=<秒>`、`&cam=x,y,z,tx,ty,tz`、`&fov=N`、`&exposure=N`
 - **特效** `&fxshow=`：默认 `all`；`&fxage=<秒>`、`&fxsize=<倍率>` 控制爆炸帧与规模
