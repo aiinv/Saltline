@@ -6846,7 +6846,8 @@ function LP(i){
   // ===== 视检页操控：方向键走位 / Shift 加速 / Space 跳跃 / C 下蹲 =====
   // 视角（方位角 az、俯仰 el、距离 zoom）保持不变，只随人物平移，
   // 步态与游戏内共用 __rigPose：走 3.2、冲跑 5.2 rad/s，倒退反向相位。
-  var mv={x:0,z:0,y:0,vy:0,ground:true,phase:0,speed:0,back:0,crouch:0,jump:0,active:false};
+  var mv={x:0,z:0,y:0,vy:0,ground:true,phase:0,speed:0,back:0,crouch:0,jump:0,
+    jstate:0,jt:0,antic:0,impact:0,active:false};
   var keys={up:0,down:0,left:0,right:0,sprint:0,crouch:0,jump:0};
   function locoStep(dt){
     var f=(keys.up?1:0)-(keys.down?1:0),s=(keys.right?1:0)-(keys.left?1:0);
@@ -6864,12 +6865,19 @@ function LP(i){
     if(!moving&&mv.speed<.02)mv.speed=0;
     mv.back+=((backOnly?1:0)-mv.back)*Math.min(1,dt*9);
     mv.crouch+=((keys.crouch?1:0)-mv.crouch)*Math.min(1,dt*9);
-    if(mv.ground&&keys.jump){mv.vy=5.4;mv.ground=false;keys.jump=0}
-    if(!mv.ground){
+    // 跳跃四段：蓄力下蹲(0.16s) → 蹬伸腾空 → 落地缓冲下蹲(0.24s) → 站直
+    if(mv.jstate===0&&mv.ground&&keys.jump){mv.jstate=1;mv.jt=0;keys.jump=0}
+    if(mv.jstate===1){
+      mv.jt+=dt;mv.antic=Math.min(1,mv.jt/0.12);
+      if(mv.jt>=0.16){mv.jstate=2;mv.jt=0;mv.antic=0;mv.vy=5.4;mv.ground=false}
+    }else if(mv.jstate===2){
       mv.vy-=16*dt;mv.y+=mv.vy*dt;
-      if(mv.y<=0){mv.y=0;mv.vy=0;mv.ground=true}
+      if(mv.y<=0){mv.y=0;mv.vy=0;mv.ground=true;mv.jstate=3;mv.jt=0;mv.impact=1;mv.jump=0}
+    }else if(mv.jstate===3){
+      mv.jt+=dt;mv.impact=Math.max(0,1-mv.jt/0.24);
+      if(mv.jt>=0.24){mv.jstate=0;mv.impact=0;mv.jt=0}
     }
-    mv.jump+=((mv.ground?0:1)-mv.jump)*Math.min(1,dt*12);
+    mv.jump+=(((mv.jstate===2)?1:0)-mv.jump)*Math.min(1,dt*12);
     // 朝移动方向转身；只按后键时保持朝向做倒退步（与游戏 back 参数一致）
     if(dl>1e-4&&!backOnly){
       var camYaw=Math.atan2(cd.x,cd.z);
@@ -6888,12 +6896,14 @@ function LP(i){
     var runAmt=Math.max(0,Math.min(1,(mv.speed-1.9)/2.2));
     mv.phase+=dt*(3.2*Math.min(1,mv.speed/1.4)+(5.2-3.2)*runAmt)*(1-2*mv.back);
     if(window.__rigPose&&FB){
+      // 蓄力与落地缓冲都走 crouch 通道，与按键下蹲叠加取深的一次
+      var absorb=Math.max(mv.crouch,mv.antic*0.85,mv.impact*0.9);
       window.__rigPose(FB,{move:moveAmt,run:runAmt,back:mv.back,aim:0,phase:mv.phase,
-        crouch:mv.crouch,jump:mv.jump,jumpHeight:mv.y,breath:mv.phase*.5});
+        crouch:absorb,jump:mv.jump,jumpHeight:mv.y,breath:mv.phase*.5});
     }
     root.position.set(mv.x,mv.y+(cur==="fp"?-.32:0),mv.z);
     mv.yaw=root.rotation.y;
-    mv.active=(moving||!mv.ground||mv.speed>.01||mv.back>.02||mv.crouch>.02);
+    mv.active=(moving||mv.jstate!==0||!mv.ground||mv.speed>.01||mv.back>.02||mv.crouch>.02);
     window.__loco=mv;window.__locoKeys=keys;
     place();
   }
@@ -6991,9 +7001,11 @@ function LP(i){
       cam=[tg[0]+Math.sin(a0)*rr,p.eye[1]+el,tg[2]+Math.cos(a0)*rr];
     }else{
       var d=p.dir,L=Math.sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
-      var r=p.d*zoom,ca=Math.cos(az),sa=Math.sin(az);
+      // 起跳跟拍：注视点跟满跳跃高度，同时略微拉远，保证全身始终在画面内（俯仰角不变）
+      var jf=Math.min(1,mv.y/0.85);
+      var r=p.d*zoom*(1+0.12*jf),ca=Math.cos(az),sa=Math.sin(az);
       var rx=(d[0]/L)*ca+(d[2]/L)*sa,rz=-(d[0]/L)*sa+(d[2]/L)*ca;
-      tg=[ctr.x+mv.x,ctr.y+mv.y*.6,ctr.z+mv.z];
+      tg=[ctr.x+mv.x,ctr.y+mv.y,ctr.z+mv.z];
       cam=[tg[0]+rx*r,tg[1]+(d[1]/L)*r+el,tg[2]+rz*r];
     }
     var f=cam.map(function(q){return +q.toFixed(3)});
@@ -7108,7 +7120,7 @@ function LP(i){
     update:function(dt){
       if(spin&&!mv.active){az+=dt*.4;place()}
       var walkKey=(keys.up||keys.down||keys.left||keys.right);
-      if(walkKey||keys.crouch||keys.jump||!mv.ground||mv.speed>.01||mv.crouch>.02||mv.back>.02){
+      if(walkKey||keys.crouch||keys.jump||mv.jstate!==0||!mv.ground||mv.speed>.01||mv.crouch>.02||mv.back>.02){
         locoStep(dt);
       }else if(mv.active){
         mv.active=false;setPose(cur);
