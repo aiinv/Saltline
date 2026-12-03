@@ -6545,6 +6545,12 @@ window.__buildRig = function(THREE, variant){
   //   （手臂骨骼的局部轴不是世界 X，必须这样做，否则蒙皮拉伸成条）
   //   父子累积 globalQ = 父globalQ * pQ，子骨骼跟随父骨骼
   //   M_i = T(pivot) * R(globalQ) * T(-pivot)
+  // v55 抬脚：该烘焙模型的腿骨枢轴恰在脚底，任何欧拉旋转都只能让鞋底在地面附近
+  // 前后翘动，无法整体离地（实测所有角度组合鞋底最高≈0）。故摆动期直接给脚部
+  // 骨骼矩阵的平移列叠加世界 +Y 抬升——shader 蒙皮正是用这些矩阵，验证可精确
+  // 抬升鞋底 ≥10cm 且左右独立。footLift 由 __rigPose 按相位写入。
+  var footLift={L:0,R:0};
+  var _footIdx={L:[B.LLegAnkle,B.LLegToe1],R:[B.RLegAnkle,B.RLegToe1]};
   function updateBones(){
     var pQ=new T.Quaternion(), tmp=new T.Quaternion();
     for(var i=0;i<NB;i++){
@@ -6564,6 +6570,10 @@ window.__buildRig = function(THREE, variant){
       m.multiply(rot).multiply(inv);
       m.toArray(boneMats,i*16);
     }
+    // 摆动期抬脚：给脚部骨骼矩阵平移列(列主序索引13=Y)叠加抬升量
+    var e=boneMats;
+    if(footLift.L>0)for(var k=0;k<_footIdx.L.length;k++)e[_footIdx.L[k]*16+13]+=footLift.L;
+    if(footLift.R>0)for(var k=0;k<_footIdx.R.length;k++)e[_footIdx.R[k]*16+13]+=footLift.R;
     updateGun();
   }
   function updateGun(){
@@ -6602,6 +6612,8 @@ window.__buildRig = function(THREE, variant){
     root:root, body:body, meshes:meshes, gunMesh:gunMesh,
     boneByName:B, pivots:pivots, NB:NB,
     setAngles:setAngles, updateBones:updateBones,
+    boneUniform:boneUniform,
+    setFootLift:function(L,R){footLift.L=L||0;footLift.R=R||0},
     kind:variant==="buddy"?"buddy":"player"
   };
 };
@@ -6625,27 +6637,28 @@ window.__rigPose = function(rig, opts){
   var stride=(0.34+0.30*run)*move;      // 走 0.34rad / 冲跑 0.64rad
   var kneeAmp=(0.28+0.50*run)*move;
   var kneeBase=0.05+0.10*run;
+  // v55 抬脚量（摆动期鞋底离地）：该模型的腿骨枢轴在脚底，欧拉旋转抬不起鞋底，
+  // 必须由 rig 叠加以矩阵平移实现的抬升。这里按相位算左右脚抬升量，写入 rig。
+  if(opts.ikLegs && rig.setFootLift){
+    var maxLift=(0.13+0.06*run)*move;   // 走13cm / 冲跑19cm
+    var swL=Math.max(0,-Math.sin(ph));         // 左脚摆动相位
+    var swR=Math.max(0,-Math.sin(ph+Math.PI)); // 右脚摆动相位
+    // 平滑抬放：sin 峰值处抬满，起落自然
+    rig.setFootLift(maxLift*swL, maxLift*swR);
+  } else if(rig.setFootLift){
+    rig.setFootLift(0,0);
+  }
   function leg(sh){
     if(opts.ikLegs){
-      // 修复：脚踝走椭圆轨迹——支撑期贴地、摆动期鞋底真正离地抬起。
-      // 旧版把 stride(弧度) 误当米用，d 全程超腿长被 clamp，腿绷直脚不动（拖地）。
-      // 髋枢轴 y≈.912、膝 .498、踝 .132；腿长 L1+L2≈.78。
+      // 抬脚由矩阵平移（上方 footLift）负责；骨骼角度只做自然的前后跨步，
+      // 幅度保持小，避免屈膝把鞋底往下扎（该模型屈膝正角会让脚穿地）。
       var a=ph+sh;
-      var swing=Math.max(0,-Math.sin(a));            // 摆动期峰值=1
-      var A=(0.15+0.11*run)*move;                    // 前后摆幅(米)：走.15 跑.26
-      var dz=A*Math.cos(a);
-      var footY=0.16+0.15*swing*move;                // 脚踝高度：贴地.16 → 摆动抬到.31
-      var hipY=0.90-0.04*move;                       // 走路髋略下沉，给屈膝留余量
-      var dy=footY-hipY;
-      var L1=0.414,L2=0.366;
-      var d=Math.sqrt(dz*dz+dy*dy);
-      d=Math.max(Math.abs(L1-L2)+0.02,Math.min(L1+L2-0.01,d));
-      var phi=Math.atan2(-dz,-dy);
-      var al=Math.acos(Math.max(-1,Math.min(1,(L1*L1+d*d-L2*L2)/(2*L1*d))));
-      var be=Math.acos(Math.max(-1,Math.min(1,(L2*L2+d*d-L1*L1)/(2*L2*d))));
-      var th=phi-al;              // 大腿绝对角（负=向前抬腿）
-      var t1=phi+be;              // 小腿绝对角
-      return {hip:th,knee:t1-th,ankle:-t1};  // 踝反向补偿使脚掌水平
+      var sa=Math.sin(a), ca=Math.cos(a);
+      var swing=Math.max(0,-sa);
+      var hip=-0.16*ca*move;                       // 前后跨步
+      var knee=0.10*swing*move;                    // 极轻微屈膝（仅自然感，不用于抬脚）
+      var ankle=0.06*Math.max(0,sa)*move-0.05*swing*move;
+      return {hip:hip,knee:knee,ankle:ankle};
     }
     var a=ph+sh, sa=Math.sin(a), ca=Math.cos(a);
     var hip=-stride*ca;                 // 相位 0：腿在前
@@ -6658,9 +6671,9 @@ window.__rigPose = function(rig, opts){
   A.LLegUpper={x:L.hip};   A.RLegUpper={x:R.hip};
   A.LLegCalf ={x:L.knee};  A.RLegCalf ={x:R.knee};
   A.LLegAnkle={x:L.ankle}; A.RLegAnkle={x:R.ankle};
-  var toeLift=opts.ikLegs?0.18:0;
-  A.LLegToe1 ={x:(0.10*Math.max(0,-c)+toeLift*Math.max(0,-Math.sin(ph)))*move};
-  A.RLegToe1 ={x:(0.10*Math.max(0, c)+toeLift*Math.max(0, Math.sin(ph)))*move};
+  var toeLift=0; // v55: 抬脚改由矩阵平移负责，不再用脚趾旋转（旋转会让脚尖穿地）
+  A.LLegToe1 ={x:(0.06*Math.max(0,-c)+toeLift*Math.max(0,-Math.sin(ph)))*move};
+  A.RLegToe1 ={x:(0.06*Math.max(0, c)+toeLift*Math.max(0, Math.sin(ph)))*move};
   if(crouch>0){
     A.LLegUpper.x+=0.62*crouch; A.RLegUpper.x+=0.62*crouch;
     A.LLegCalf.x +=1.05*crouch; A.RLegCalf.x +=1.05*crouch;
@@ -6801,7 +6814,7 @@ function LP(i){
     if(isGLB){
       // 动态骨骼 rig：走路 / 冲跑用不同步幅与前倾，冲跑弹跳更高
       var rn=(cur==="run")?1:0;
-      if(window.__rigPose&&FB)window.__rigPose(FB,{move:1,run:rn,aim:1,phase:phase,breath:phase*.5});
+      if(window.__rigPose&&FB)window.__rigPose(FB,{move:1,run:rn,aim:1,phase:phase,breath:phase*.5,ikLegs:true});
       root.rotation.z=sw*.010*(1-rn);
       root.rotation.y=baseYaw+sw*.020*(1-rn);
       body.position.y=(root.userData.baseY||0)-Math.abs(Math.sin(phase*2))*(rn?.045:.016);
