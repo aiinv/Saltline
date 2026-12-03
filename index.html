@@ -6503,6 +6503,16 @@ window.__buildRig = function(THREE, variant){
     mesh.frustumCulled=false;
     body.add(mesh); meshes.push(mesh);
   }
+  // 第一人称髋部封口：两片小范围几何仅封闭裤管截面，不遮挡双腿与靴子。
+  var fpCap=new T.Group();fpCap.name='fp-waist-caps';fpCap.userData.fpCap=true;
+  var capMat=new T.MeshStandardMaterial({color:0x30362f,map:getMat(1).map,roughness:.96,metalness:0});
+  [0.082463,-0.089921].forEach(function(x){
+    var cap=new T.Mesh(new T.CylinderGeometry(1,1,.006,32),capMat);
+    cap.userData.fpCap=true;cap.position.set(x,.897,.012);
+    cap.scale.set(.103,1,.092);fpCap.add(cap);
+  });
+  fpCap.visible=false;body.add(fpCap);
+
   // 枪（rigid，随右手骨骼矩阵运动在 JS 里更新）
   var g=R.gun,ggeo=new T.BufferGeometry();
   ggeo.setAttribute('position',new T.Float32BufferAttribute(g.p,3));
@@ -6511,8 +6521,8 @@ window.__buildRig = function(THREE, variant){
   ggeo.setIndex(g.i); ggeo.computeBoundingSphere();
   var gunMesh=new T.Mesh(ggeo,getMat(g.m)); gunMesh.name='rifle';
   gunMesh.castShadow=true; gunMesh.frustumCulled=false;
-  gunMesh.matrixAutoUpdate=false;   // 顶点已在世界坐标，用 matrix 直接承载绕手枢轴的变换
-  root.add(gunMesh);
+  gunMesh.matrixAutoUpdate=false;   // 顶点已在模型坐标，matrix 与右手蒙皮矩阵完全一致
+  body.add(gunMesh);                // 与身体共同下沉/弹跳，避免身体移动后枪留在原地
 
   // ---- 关节索引速查 ----
   var B=R.boneByName;
@@ -6530,71 +6540,61 @@ window.__buildRig = function(THREE, variant){
     return m;
   });
 
-  // 局部旋转（相对静止），然后累积父亲旋转得到骨骼全局变换
-  var globalQ=new Array(NB);
-  var bindQ=new Array(NB);
+  // 局部旋转先转换到烘焙模型坐标，再按父→子顺序求全局姿态。
+  // 骨骼索引并不是拓扑顺序（例如 NeckHead 的父节点索引更大），必须显式排序。
+  var globalQ=new Array(NB), bindQ=new Array(NB), bindQInv=new Array(NB);
+  var animPivots=new Array(NB), worldBones=new Array(NB);
+  var boneOrder=[], visited=new Array(NB).fill(false);
   var eul=new T.Euler();
   for(var i=0;i<NB;i++){
     globalQ[i]=new T.Quaternion();
     bindQ[i]=new T.Quaternion();
+    bindQInv[i]=new T.Quaternion();
+    animPivots[i]=new T.Vector3();
+    worldBones[i]=new T.Matrix4();
     if(bindRots[i]&&bindRots[i].elements)bindQ[i].setFromRotationMatrix(bindRots[i]);
+    bindQInv[i].copy(bindQ[i]).invert();
   }
+  function visitBone(i){
+    if(visited[i])return;
+    if(parents[i]>=0)visitBone(parents[i]);
+    visited[i]=true;boneOrder.push(i);
+  }
+  for(var i=0;i<NB;i++)visitBone(i);
 
-  // 重建骨骼矩阵：
-  //   每根骨骼的局部旋转 localQ 先经 bindQ 共轭到世界空间：pQ = bindQ*localQ*bindQ^-1
-  //   （手臂骨骼的局部轴不是世界 X，必须这样做，否则蒙皮拉伸成条）
-  //   父子累积 globalQ = 父globalQ * pQ，子骨骼跟随父骨骼
-  //   M_i = T(pivot) * R(globalQ) * T(-pivot)
-  // v55 抬脚：该烘焙模型的腿骨枢轴恰在脚底，任何欧拉旋转都只能让鞋底在地面附近
-  // 前后翘动，无法整体离地（实测所有角度组合鞋底最高≈0）。故摆动期直接给脚部
-  // 骨骼矩阵的平移列叠加世界 +Y 抬升——shader 蒙皮正是用这些矩阵，验证可精确
-  // 抬升鞋底 ≥10cm 且左右独立。footLift 由 __rigPose 按相位写入。
-  var footLift={L:0,R:0};
-  var _footIdx={L:[B.LLegAnkle,B.LLegToe1],R:[B.RLegAnkle,B.RLegToe1]};
+  // 完整层级变换：父骨骼既改变子骨骼方向，也改变子关节位置。
+  // S_i = T(animatedPivot_i) * R(globalQ_i) * T(-bindPivot_i)。
+  // 绑定姿态下所有矩阵严格为单位矩阵；动作时关节不再原地自转、拉长或散开。
   function updateBones(){
-    var pQ=new T.Quaternion(), tmp=new T.Quaternion();
-    for(var i=0;i<NB;i++){
-      var r=restQ[i];
-      eul.set(r.x,r.y,r.z,'XYZ');
-      var localQ=new T.Quaternion().setFromEuler(eul);
-      // 共轭到世界：pQ = bindQ * localQ * bindQ^-1
-      pQ.copy(bindQ[i]).multiply(localQ).multiply(tmp.copy(bindQ[i]).invert());
-      if(parents[i]>=0)globalQ[i].copy(globalQ[parents[i]]).multiply(pQ);
-      else globalQ[i].copy(pQ);
-    }
+    var pQ=new T.Quaternion(), localQ=new T.Quaternion();
     var m=new T.Matrix4(), inv=new T.Matrix4(), rot=new T.Matrix4();
-    for(var i=0;i<NB;i++){
+    for(var oi=0;oi<boneOrder.length;oi++){
+      var i=boneOrder[oi],r=restQ[i],parent=parents[i];
+      eul.set(r.x,r.y,r.z,'XYZ');
+      localQ.setFromEuler(eul);
+      pQ.copy(bindQ[i]).multiply(localQ).multiply(bindQInv[i]);
+      if(parent>=0){
+        globalQ[i].copy(globalQ[parent]).multiply(pQ);
+        animPivots[i].copy(pivots[i]).sub(pivots[parent]).applyQuaternion(globalQ[parent]).add(animPivots[parent]);
+      }else{
+        globalQ[i].copy(pQ);
+        animPivots[i].copy(pivots[i]);
+      }
       rot.makeRotationFromQuaternion(globalQ[i]);
       inv.makeTranslation(-pivots[i].x,-pivots[i].y,-pivots[i].z);
-      m.makeTranslation(pivots[i].x,pivots[i].y,pivots[i].z);
+      m.makeTranslation(animPivots[i].x,animPivots[i].y,animPivots[i].z);
       m.multiply(rot).multiply(inv);
+      worldBones[i].copy(m);
       m.toArray(boneMats,i*16);
     }
-    // 摆动期抬脚：给脚部骨骼矩阵平移列(列主序索引13=Y)叠加抬升量
-    var e=boneMats;
-    if(footLift.L>0)for(var k=0;k<_footIdx.L.length;k++)e[_footIdx.L[k]*16+13]+=footLift.L;
-    if(footLift.R>0)for(var k=0;k<_footIdx.R.length;k++)e[_footIdx.R[k]*16+13]+=footLift.R;
     updateGun();
   }
   function updateGun(){
-    // 枪顶点已在世界坐标(静止姿态)。用矩阵绕右手枢轴旋转，使枪随抬臂/瞄准动作摆动，
-    // 再叠加后坐力位移（沿 -Z 即枪口向前方向）。
+    // 枪和右手共用同一张蒙皮变换矩阵，身体、后坐和视角切换时都不会脱手。
     var hb=B['RArmHand'];
     if(hb==null)return;
-    var bp=pivots[hb];
-    var rot=new T.Matrix4().makeRotationFromQuaternion(globalQ[hb]);
-    var tr=new T.Matrix4().makeTranslation(bp.x,bp.y,bp.z);
-    var inv=new T.Matrix4().makeTranslation(-bp.x,-bp.y,-bp.z);
-    var m=new T.Matrix4().multiplyMatrices(tr,rot).multiply(inv);
-    var recoil=gunMesh.userData.recoil||0;
-    if(recoil){
-      // 绕右手枢轴抬枪口（绕世界 X 负角使 +Z 枪口抬向 +Y），再沿 -Z 后坐
-      var up=new T.Matrix4().makeTranslation(bp.x,bp.y,bp.z);
-      var dn=new T.Matrix4().makeTranslation(-bp.x,-bp.y,-bp.z);
-      m.multiply(up).multiply(new T.Matrix4().makeRotationX(-recoil*0.6)).multiply(dn);
-      m.multiply(new T.Matrix4().makeTranslation(0,0,-recoil));
-    }
-    gunMesh.matrix.copy(m);
+    gunMesh.matrix.copy(worldBones[hb]);
+    gunMesh.matrixWorldNeedsUpdate=true;
   }
   gunMesh.userData.recoil=0;
 
@@ -6606,14 +6606,61 @@ window.__buildRig = function(THREE, variant){
   }
   updateBones();
 
+  // CPU 端测量与 shader 使用同一份骨骼矩阵，供姿态验证检查脚底、手部和枪械。
+  function measureParts(names){
+    var wanted=names&&names.length?Object.create(null):null;
+    if(wanted)for(var ni=0;ni<names.length;ni++){var bi=B[names[ni]];if(bi!=null)wanted[bi]=true;}
+    var mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity],count=0;
+    function accept(v){for(var k=0;k<3;k++){mn[k]=Math.min(mn[k],v[k]);mx[k]=Math.max(mx[k],v[k]);}count++;}
+    function transform(x,y,z,bi,out){
+      var e=boneMats,off=bi*16;
+      out[0]+= (e[off]*x+e[off+4]*y+e[off+8]*z+e[off+12]);
+      out[1]+= (e[off+1]*x+e[off+5]*y+e[off+9]*z+e[off+13]);
+      out[2]+= (e[off+2]*x+e[off+6]*y+e[off+10]*z+e[off+14]);
+    }
+    for(var pi=0;pi<R.prims.length;pi++){
+      var pr=R.prims[pi];
+      for(var vi=0;vi<pr.p.length/3;vi++){
+        var j=vi*4,dominant=pr.j[j],mw=pr.w[j];
+        for(var k=1;k<4;k++)if(pr.w[j+k]>mw){mw=pr.w[j+k];dominant=pr.j[j+k];}
+        if(wanted&&!wanted[dominant])continue;
+        var v=[0,0,0];
+        for(var k=0;k<4;k++){
+          var w=pr.w[j+k];if(!w)continue;
+          var ox=v[0],oy=v[1],oz=v[2];v[0]=v[1]=v[2]=0;
+          transform(pr.p[vi*3],pr.p[vi*3+1],pr.p[vi*3+2],pr.j[j+k],v);
+          v[0]=ox+v[0]*w;v[1]=oy+v[1]*w;v[2]=oz+v[2]*w;
+        }
+        accept(v);
+      }
+    }
+    return count?{min:mn,max:mx,count:count}:null;
+  }
+  function measureGun(){
+    var hb=B['RArmHand'];if(hb==null)return null;
+    var mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+    for(var vi=0;vi<g.p.length/3;vi++){
+      var x=g.p[vi*3],y=g.p[vi*3+1],z=g.p[vi*3+2],off=hb*16,v=[0,0,0];
+      v[0]=boneMats[off]*x+boneMats[off+4]*y+boneMats[off+8]*z+boneMats[off+12];
+      v[1]=boneMats[off+1]*x+boneMats[off+5]*y+boneMats[off+9]*z+boneMats[off+13];
+      v[2]=boneMats[off+2]*x+boneMats[off+6]*y+boneMats[off+10]*z+boneMats[off+14];
+      for(var k=0;k<3;k++){mn[k]=Math.min(mn[k],v[k]);mx[k]=Math.max(mx[k],v[k]);}
+    }
+    return {min:mn,max:mx,count:g.p.length/3};
+  }
+
   root.userData.soldierGLB=true;
   root.userData.variant=variant;
   return {
-    root:root, body:body, meshes:meshes, gunMesh:gunMesh,
+    root:root, body:body, meshes:meshes, gunMesh:gunMesh, fpCap:fpCap,
     boneByName:B, pivots:pivots, NB:NB,
     setAngles:setAngles, updateBones:updateBones,
     boneUniform:boneUniform,
-    setFootLift:function(L,R){footLift.L=L||0;footLift.R=R||0},
+    setFootLift:function(){}, // 兼容旧调用；抬脚由真实骨骼层级自然产生
+    getBoneMatrix:function(name){var bi=B[name];return bi==null?null:worldBones[bi].clone()},
+    getJoint:function(name){var bi=B[name];return bi==null?null:animPivots[bi].clone()},
+    measureParts:measureParts,
+    measureGun:measureGun,
     kind:variant==="buddy"?"buddy":"player"
   };
 };
@@ -6624,85 +6671,68 @@ window.__buildRig = function(THREE, variant){
 window.__rigPose = function(rig, opts){
   if(!rig||!rig.setAngles)return;
   opts=opts||{};
-  var move=opts.move||0, ph=opts.phase||0, aim=opts.aim||0, shoot=opts.shoot||0;
-  var crouch=opts.crouch||0, run=opts.run||0, t=opts.breath||0;
-  var s=Math.sin(ph), c=Math.cos(ph);
-  var br=Math.sin(t*1.7)*0.010;
+  function c01(v){return Math.max(0,Math.min(1,v||0));}
+  var move=c01(opts.move),ph=opts.phase||0,aim=c01(opts.aim),shoot=c01(opts.shoot);
+  var crouch=c01(opts.crouch),run=c01(opts.run),jump=c01(opts.jump),back=c01(opts.back),t=opts.breath||0;
+  var s=Math.sin(ph),br=Math.sin(t*1.7)*0.008;
   var A={};
 
-  // ===== 下半身：正常步态 =====
-  // 该模型骨骼枢轴使欧拉 x 绕世界 X：负角把大腿从髋部抬向前(+Z)，正角向后；
-  // 小腿「正角」才是正常屈膝（小腿向后收），负角会变成反关节踢腿——这是旧版
-  // 动作不自然的主因。脚踝反向补偿，支撑期脚掌保持接近水平。
-  var stride=(0.34+0.30*run)*move;      // 走 0.34rad / 冲跑 0.64rad
-  var kneeAmp=(0.28+0.50*run)*move;
-  var kneeBase=0.05+0.10*run;
-  // v55 抬脚量（摆动期鞋底离地）：该模型的腿骨枢轴在脚底，欧拉旋转抬不起鞋底，
-  // 必须由 rig 叠加以矩阵平移实现的抬升。这里按相位算左右脚抬升量，写入 rig。
-  if(opts.ikLegs && rig.setFootLift){
-    var maxLift=(0.13+0.06*run)*move;   // 走13cm / 冲跑19cm
-    var swL=Math.max(0,-Math.sin(ph));         // 左脚摆动相位
-    var swR=Math.max(0,-Math.sin(ph+Math.PI)); // 右脚摆动相位
-    // 平滑抬放：sin 峰值处抬满，起落自然
-    rig.setFootLift(maxLift*swL, maxLift*swR);
-  } else if(rig.setFootLift){
-    rig.setFootLift(0,0);
+  // 负髋角向前(+Z)，正膝角屈膝向后；脚踝抵消腿角，避免脚掌随小腿翻动。
+  var stride=(0.32+0.20*run)*move;
+  var kneeAmp=(0.62+0.30*run)*move;
+  var kneeBase=(0.035+0.055*run)*move;
+  function leg(offset){
+    var a=ph+offset,sa=Math.sin(a),ca=Math.cos(a);
+    // cos>0 为后→前的摆动期；屈膝峰值在腿经过身体正下方之前。
+    var swing=Math.pow(Math.max(0,ca),1.35);
+    var hip=-stride*sa;
+    var knee=kneeBase+kneeAmp*swing;
+    hip=hip*(1-crouch)+(-0.92)*crouch;
+    knee=knee*(1-crouch)+1.65*crouch;
+    hip=hip*(1-jump)+(-0.62)*jump;
+    knee=knee*(1-jump)+1.35*jump;
+    var ankle=-(hip+knee)+(0.045*swing*move)*(1-crouch)*(1-jump)+0.10*jump;
+    return {hip:hip,knee:knee,ankle:ankle,swing:swing};
   }
-  function leg(sh){
-    if(opts.ikLegs){
-      // 抬脚由矩阵平移（上方 footLift）负责；骨骼角度只做自然的前后跨步，
-      // 幅度保持小，避免屈膝把鞋底往下扎（该模型屈膝正角会让脚穿地）。
-      var a=ph+sh;
-      var sa=Math.sin(a), ca=Math.cos(a);
-      var swing=Math.max(0,-sa);
-      var hip=-0.16*ca*move;                       // 前后跨步
-      var knee=0.10*swing*move;                    // 极轻微屈膝（仅自然感，不用于抬脚）
-      var ankle=0.06*Math.max(0,sa)*move-0.05*swing*move;
-      return {hip:hip,knee:knee,ankle:ankle};
-    }
-    var a=ph+sh, sa=Math.sin(a), ca=Math.cos(a);
-    var hip=-stride*ca;                 // 相位 0：腿在前
-    // 屈膝峰值落在腿由后向前摆动的阶段（a≈2.6rad），支撑期膝盖较直
-    var knee=(kneeBase+kneeAmp*(0.5+0.5*Math.sin(a-1.0)))*(0.62+0.38*(0.5-0.5*ca));
-    var ankle=-(hip+knee)*0.55;
-    return {hip:hip,knee:knee,ankle:ankle};
-  }
-  var L=leg(0), R=leg(Math.PI);
-  A.LLegUpper={x:L.hip};   A.RLegUpper={x:R.hip};
-  A.LLegCalf ={x:L.knee};  A.RLegCalf ={x:R.knee};
+  var L=leg(0),R=leg(Math.PI);
+  A.LLegUpper={x:L.hip}; A.RLegUpper={x:R.hip};
+  A.LLegCalf={x:L.knee}; A.RLegCalf={x:R.knee};
   A.LLegAnkle={x:L.ankle}; A.RLegAnkle={x:R.ankle};
-  var toeLift=0; // v55: 抬脚改由矩阵平移负责，不再用脚趾旋转（旋转会让脚尖穿地）
-  A.LLegToe1 ={x:(0.06*Math.max(0,-c)+toeLift*Math.max(0,-Math.sin(ph)))*move};
-  A.RLegToe1 ={x:(0.06*Math.max(0, c)+toeLift*Math.max(0, Math.sin(ph)))*move};
-  if(crouch>0){
-    A.LLegUpper.x+=0.62*crouch; A.RLegUpper.x+=0.62*crouch;
-    A.LLegCalf.x +=1.05*crouch; A.RLegCalf.x +=1.05*crouch;
-    A.LLegAnkle.x-=0.88*crouch; A.RLegAnkle.x-=0.88*crouch;
-  }
+  A.LLegToe1={x:0}; A.RLegToe1={x:0};
 
-  // ===== 躯干：走路轻微摇摆、冲跑明显前倾、呼吸 =====
-  A.Pelvis   ={y:0.05*s*move*(1-0.55*run)};
-  A.Spine1   ={x:br+0.015*move+0.11*run-0.035*shoot, z:0.022*s*move};
-  A.Spine2   ={x:0.045*run, y:-0.04*s*move};
-  A.Spine3   ={x:br*0.5+0.03*run};
-  A.NeckHead ={x:-0.015*run, y:-0.02*s*move};
-
-  // ===== 上肢：肩关节(锁骨)带动整条手臂链按人体关节联动举枪 =====
-  // 原始绑定姿态下双手已贴合枪体。只旋转锁骨(肩)根节点，让上臂→前臂→手
-  // 随父链整体抬起：枪(跟随 RArmHand 的 globalQ)与双手同步旋转，始终保持
-  // 握持贴合。不再让各关节各自乱转——那是导致手枪分离、枪口乱甩的根因。
-  // 肩(锁骨)抬起 0.85rad 使枪接近水平前指；射击后坐额外上抬一点。
-  var lift=0.85*aim;                 // 瞄准/射击时抬臂；待命(aim=0)保持原始垂枪
-  var recoil=shoot*0.10;             // 射击瞬间锁骨额外上抬表现后坐
-  A.RArmCollarbone={x:-lift-recoil};
+  // 瞄准时上身转成稳定射击站姿，头部反向补偿、始终看向枪口方向。
+  // 只转锁骨可保持原始双手握持关系；后坐同时作用于两臂与躯干，枪不再独立乱动。
+  var aimYaw=-1.08*aim;
+  A.Pelvis={z:0};
+  A.Spine1={x:br+0.018*move+0.15*run*(1-0.60*back)-0.075*back*move-0.030*shoot,z:aimYaw+0.016*s*move*(1-run)};
+  A.Spine2={x:0.040*run,z:0};
+  A.Spine3={x:br*0.5+0.025*run,z:0};
+  A.NeckHead={x:-0.10*run-0.025*shoot,z:-aimYaw};
+  var lift=0.70*aim+0.055*shoot;
+  A.RArmCollarbone={x:-lift};
   A.LArmCollarbone={x:-lift};
-  A.RArmUpper1    ={x:0};            // 肘/腕归零，跟随肩的刚体旋转自然贴合枪
-  A.RArmForearm1  ={x:0};
-  A.LArmUpper1    ={x:0};
-  A.LArmForearm1  ={x:0};
+  A.RArmUpper1={x:0}; A.RArmForearm1={x:0};
+  A.LArmUpper1={x:0}; A.LArmForearm1={x:0};
 
   rig.setAngles(A);
-  if(rig.gunMesh)rig.gunMesh.userData.recoil=0.10*shoot;
+
+  // 由实际关节位置计算重心高度：较低的一只脚保持站立鞋底高度，另一脚自然抬起。
+  // 冲跑加入短暂腾空；跳跃由外部高度驱动，此处只收腿，不把脚重新拉回地面。
+  var la=rig.getJoint&&rig.getJoint('LLegAnkle'),ra=rig.getJoint&&rig.getJoint('RLegAnkle');
+  var baseY=rig.root.userData.baseY||0,baseZ=rig.root.userData.baseZ||0;
+  var groundY=0,bodyZ=baseZ;
+  if(la&&ra){
+    var li=rig.boneByName.LLegAnkle,ri=rig.boneByName.RLegAnkle;
+    var restY=(rig.pivots[li].y+rig.pivots[ri].y)*0.5;
+    var restZ=(rig.pivots[li].z+rig.pivots[ri].z)*0.5;
+    groundY=restY-Math.min(la.y,ra.y);
+    bodyZ-=crouch*((la.z+ra.z)*0.5-restZ)*(1-jump);
+  }
+  var flight=0.065*run*move*Math.pow(Math.max(0,Math.cos(ph*2)),4);
+  var jumpHeight=Math.max(0,opts.jumpHeight||0);
+  rig.body.position.y=baseY+(groundY+flight+0.005)*(1-jump)+jumpHeight*jump;
+  rig.body.position.z=bodyZ;
+  rig.poseInfo={leftAnkle:la,rightAnkle:ra,groundY:groundY,flight:flight,jump:jump};
 };
 
 
@@ -6714,6 +6744,7 @@ window.__rigPose = function(rig, opts){
     rig.root.userData.soldierGLB=true;
     rig.root.userData.variant=variant;
     rig.root.userData.baseY=rig.body.position.y;
+    rig.root.userData.baseZ=rig.body.position.z;
     // 兼容旧接口字段（LP 的程序化分支虽不走，但 setPose 里有无条件调用，需补齐避免报错）
     rig.upper=rig.body; rig.head=null; rig.objs=null;
     rig.REST={hip:0,knee:0,shin:0,hips:[0,0],knees:[0,0],shins:[0,0]};
@@ -6747,6 +6778,9 @@ function LP(i){
     if(o.isMesh&&o.material){
       if(!mm.has(o.material)){
         var c=o.material.clone();
+        // Material.clone() 不保留这两个回调；丢失后人物退回静态绑定姿态而枪仍运动。
+        c.onBeforeCompile=o.material.onBeforeCompile;
+        c.customProgramCacheKey=o.material.customProgramCacheKey;
         if(isGLB){
           // GLB 自带 PBR 贴图，只做轻微提亮；贴图加载后颜色更真实
           if(o.name!=="rifle")c.color.multiplyScalar(1.55);
@@ -6791,7 +6825,8 @@ function LP(i){
     walk  :{dir:[.95,.10,-.30],d:4.05,fov:32,leg:"walk"},
     run   :{dir:[.95,.10,-.30],d:4.05,fov:32,leg:"run"},
     crouch:{dir:[.95,.12,-.30],d:4.00,fov:32,leg:"crouch"},
-    aim   :{dir:[0,.10,-1],d:4.15,fov:32,leg:"aim"},
+    jump :{dir:[.95,.16,-.30],d:4.10,fov:32,leg:"jump"},
+    aim   :{dir:[.95,.10,-.30],d:4.15,fov:32,leg:"aim"},
     shoot :{dir:[.95,.10,-.30],d:4.05,fov:32,leg:"shoot"},
     fp    :{eye:[0,1.68,.02],tgt:[0,.10,-.44],fov:74,leg:"stand"}
   };
@@ -6802,8 +6837,8 @@ function LP(i){
   }
   var NAMES=["front","side","back","low","top","walk","crouch","fp"];
   var LABEL={front:"正面",side:"侧面",back:"背面",low:"低角度（看靴子）",top:"俯视",
-             walk:"行走（正常步态）",run:"冲跑（前倾大步幅）",crouch:"下蹲",
-             aim:"举枪瞄准（双手握枪）",shoot:"射击瞬间（后坐抬枪口）",
+             walk:"行走（正常步态）",run:"冲跑（前倾大步幅）",crouch:"下蹲",jump:"跳跃（腾空收腿）",
+             aim:"侧身穿枪瞄准（双手握枪）",shoot:"射击瞬间（整体后坐）",
              fp:"第一人称低头（游戏内实拍同款）"};
 
   var cur="front",phase=0,az=0,el=0,zoom=1,drag=false,px=0,py=0;
@@ -6812,12 +6847,10 @@ function LP(i){
   function stepPose(){
     var sw=Math.sin(phase);
     if(isGLB){
-      // 动态骨骼 rig：走路 / 冲跑用不同步幅与前倾，冲跑弹跳更高
+      // 动态骨骼 rig：统一由 __rigPose 计算步态、支撑脚和身体高度。
       var rn=(cur==="run")?1:0;
-      if(window.__rigPose&&FB)window.__rigPose(FB,{move:1,run:rn,aim:1,phase:phase,breath:phase*.5,ikLegs:true});
-      root.rotation.z=sw*.010*(1-rn);
-      root.rotation.y=baseYaw+sw*.020*(1-rn);
-      body.position.y=(root.userData.baseY||0)-Math.abs(Math.sin(phase*2))*(rn?.045:.016);
+      if(window.__rigPose&&FB)window.__rigPose(FB,{move:1,run:rn,aim:0,phase:phase,breath:phase*.5});
+      root.rotation.set(0,baseYaw,0);
     }else{
       legs[0].hip.rotation.x=REST.hip+sw*.36;
       legs[1].hip.rotation.x=REST.hip-sw*.36;
@@ -6838,46 +6871,48 @@ function LP(i){
     if(FB&&FB.upper){
       // GLB 是单一蒙皮网格，无法只隐藏上半身；用 clipping plane 裁掉 y>1.02 的部分
       if(isGLB){
+        root.position.set(0,0,name==="fp"?-.32:0);
         root.traverse(function(o){
           if(o.isMesh&&o.material){
             var ms=Array.isArray(o.material)?o.material:[o.material];
             ms.forEach(function(mt){
               if(mt.clippingPlanes==null&&!mt.userData.clipInit){mt.userData.clipInit=true}
-              mt.clippingPlanes=(name==="fp")?[new T.Plane(new T.Vector3(0,-1,0),1.02)]:[];
+              // 只裁士兵蒙皮；腰部封闭面本身不裁，避免第一人称看到空心裤管。
+              mt.clippingPlanes=(name==="fp"&&!o.userData.fpCap)?[new T.Plane(new T.Vector3(0,-1,0),.90)]:[];
+              mt.side=(name==="fp")?T.DoubleSide:T.FrontSide;
               mt.needsUpdate=true;
             });
           }
         });
+        if(FB.gunMesh)FB.gunMesh.visible=name!=="fp";
+        if(FB.fpCap)FB.fpCap.visible=name==="fp";
         if(i.renderer)i.renderer.localClippingEnabled=true;
       }else FB.upper.visible=(name!=="fp");
     }
     if(p.leg==="crouch"){
       var k=ik(.30);
       if(isGLB){
-        // 动态骨骼 rig：屈髋屈膝下蹲
         if(window.__rigPose&&FB)window.__rigPose(FB,{crouch:1,aim:1,breath:phase*.5});
-        body.position.y=(root.userData.baseY||0)-.16;
-        root.rotation.x=.06;root.rotation.z=0;root.rotation.y=baseYaw;
+        root.rotation.set(0,baseYaw,0);
       }else{
         body.position.y=-.30;
         for(var n=0;n<2;n++){legs[n].hip.rotation.x=k.hip;legs[n].knee.rotation.x=k.knee;legs[n].boot.rotation.x=-k.shin}
       }
     }else if(p.leg==="walk"||p.leg==="run"){
       stepPose();
+    }else if(p.leg==="jump"){
+      if(window.__rigPose&&FB)window.__rigPose(FB,{jump:1,jumpHeight:.22,aim:0,breath:phase*.5});
+      root.rotation.set(0,baseYaw,0);
     }else if(p.leg==="aim"||p.leg==="shoot"){
       if(isGLB){
-        // 举枪瞄准 / 射击瞬间：腿部归位，上半身保持原始双手握枪姿
         if(window.__rigPose&&FB)window.__rigPose(FB,{aim:1,shoot:p.leg==="shoot"?1:0,breath:phase*.5});
-        body.position.y=root.userData.baseY||0;
         root.rotation.set(0,baseYaw,0);
       }else{
         body.position.y=0;
       }
     }else{
       if(isGLB){
-        // 动态骨骼 rig：待机呼吸 + 举枪姿（原始绑定姿态即双手握枪）
-        if(window.__rigPose&&FB)window.__rigPose(FB,{aim:1,breath:phase*.5});
-        body.position.y=root.userData.baseY||0;
+        if(window.__rigPose&&FB)window.__rigPose(FB,{aim:0,breath:phase*.5});
         root.rotation.set(0,baseYaw,0);
       }else{
         body.position.y=0;
@@ -6913,7 +6948,7 @@ function LP(i){
 
   var hud=document.createElement("div");
   hud.id="ppose-hud";
-  hud.style.cssText="position:absolute;left:16px;bottom:16px;z-index:92;padding:10px 14px;border-radius:10px;background:rgba(6,9,12,.74);color:#cfe3ef;font:12px/1.6 'PingFang SC',ui-monospace,monospace;letter-spacing:.3px;pointer-events:none;border:1px solid rgba(120,160,190,.22);white-space:pre-wrap";
+  hud.style.cssText="position:absolute;left:16px;bottom:16px;z-index:92;max-width:calc(100% - 32px);padding:8px 11px;border-radius:8px;background:rgba(6,9,12,.74);color:#cfe3ef;font:11px/1.5 'PingFang SC',ui-monospace,monospace;letter-spacing:.2px;pointer-events:none;border:1px solid rgba(120,160,190,.22);white-space:normal";
   document.getElementById("app").appendChild(hud);
 
   function syncUrl(){
@@ -6930,7 +6965,7 @@ function LP(i){
   function refresh(){
     setPose(cur);
     place();
-    hud.textContent="人物全身视检 / FULL BODY INSPECTION\n当前形象 "+(kind==="buddy"?"护送队友 · 沙黄":"突击队员 · 冷蓝")+"（按 9 切换）· Kimi 战术士兵模型\n当前视角 "+cur+"（"+(LABEL[cur]||"")+"）\n拖动旋转 · 滚轮缩放 · 1-8 视角 · R 冲跑 · A 瞄准 · F 射击 · 9 切换形象 · 方向键微调\n全身共用同一套骨架；脚在髋前 0.32m 是为了第一人称低头能看见";
+    hud.textContent=(kind==="buddy"?"护送队友":"突击队员")+" · "+cur+"（"+(LABEL[cur]||"")+"）\n1-8 视角 · R 冲跑 · J 跳跃 · A 瞄准 · F 射击 · 9 换人 · 拖动旋转 / 滚轮缩放";
     syncUrl();
   }
 
@@ -6964,6 +6999,7 @@ function LP(i){
       var k=e.key;
       if(k>="1"&&k<="8"){pick(NAMES[+k-1])}
       else if(k==="r"||k==="R"){pick("run")}
+      else if(k==="j"||k==="J"){pick("jump")}
       else if(k==="a"||k==="A"){pick("aim")}
       else if(k==="f"||k==="F"){pick("shoot")}
       else if(k==="9"){
@@ -6990,9 +7026,18 @@ function LP(i){
 
   return {
     cam:first.pos,target:first.tgt,
+    rig:FB,
+    inspect:function(){
+      var all=FB.measureParts(),lf=FB.measureParts(['LLegAnkle','LLegToe1']),rf=FB.measureParts(['RLegAnkle','RLegToe1']);
+      return {pose:cur,phase:phase,bodyY:body.position.y,bodyZ:body.position.z,
+        minY:all?all.min[1]+body.position.y:null,
+        leftFootMinY:lf?lf.min[1]+body.position.y:null,rightFootMinY:rf?rf.min[1]+body.position.y:null,
+        leftHand:FB.getJoint('LArmHand').toArray(),rightHand:FB.getJoint('RArmHand').toArray(),gun:FB.measureGun()};
+    },
+    setPhase:function(v){phase=+v||0;if(cur==="walk"||cur==="run")stepPose();else setPose(cur);return this.inspect()},
     update:function(dt){
       if(spin){az+=dt*.4;place()}
-      if((cur==="walk"||cur==="run")&&!spin){phase+=dt*(cur==="run"?5.2:3.2);stepPose()}
+      if(cur==="walk"||cur==="run"){phase+=dt*(cur==="run"?5.2:3.2);stepPose()}
     }
   };
 }
@@ -7740,29 +7785,35 @@ errors ${window.__errors.length}${window.__errors.length?`
    第一人称低头看自己时显示的是新版 Kimi 动态士兵的下半身：腰胯 + 双腿（带骨骼动画，
    行走前后摆腿、下蹲弯膝、腾空收腿）。用裁剪平面只显示腰部以下，避免上半身挡住视线。
    模型顶点在 1.9m 世界坐标，root 放在玩家脚底并跟随位置/朝向。 */
-  (function(){
+  (function initFirstPersonBody(){
+    var G=window.__G;
+    if(G&&G.showcase)return;
     var THREE=G&&G.THREE;
-    if(!THREE||!G.scene||!window.__buildRig||!window.__rigPose)return;
+    if(!THREE||!G.scene||!G.camera||!G.player||!window.__buildRig||!window.__rigPose){
+      requestAnimationFrame(initFirstPersonBody);return;
+    }
+    if(window.__playerRig)return;
     var rig=null,root=null;
     try{rig=window.__buildRig(THREE,"player");root=rig.root}catch(e){return}
     if(!root)return;
     root.name="player-firstperson-body";
     G.scene.add(root);
 
-    // 裁剪平面：只保留 y < 0.98 的下半身（局部坐标，rig 顶点即世界米制）
-    var clip=new THREE.Plane(new THREE.Vector3(0,-1,0),0.98);
+    // 裁剪平面：只保留髋部以下的双腿（局部坐标，rig 顶点为米制）
+    var clip=new THREE.Plane(new THREE.Vector3(0,-1,0),0.90);
     rig.meshes.forEach(function(mesh){
       var ms=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-      ms.forEach(function(mt){mt.clippingPlanes=[clip];mt.needsUpdate=true});
+      ms.forEach(function(mt){mt.clippingPlanes=[clip];mt.side=THREE.DoubleSide;mt.needsUpdate=true});
     });
     if(rig.gunMesh){
       var gms=Array.isArray(rig.gunMesh.material)?rig.gunMesh.material:[rig.gunMesh.material];
       gms.forEach(function(mt){mt.clippingPlanes=[clip];mt.needsUpdate=true});
       rig.gunMesh.visible=false; // 第一人称有自己的 viewmodel 枪，隐藏 rig 的枪
     }
+    if(rig.fpCap)rig.fpCap.visible=true;
     if(G.renderer)G.renderer.localClippingEnabled=true;
 
-    var phase=0,last=0,curCrouch=0;
+    var phase=0,last=0,curCrouch=0,curBack=0,curJump=0;
     var fwd=new THREE.Vector3();
     function c01(v){return v<0?0:v>1?1:v}
     function tick(now){
@@ -7771,33 +7822,34 @@ errors ${window.__errors.length}${window.__errors.length?`
       var vis=!!(p&&(st==="playing"||st==="paused")&&p.alive!==false);
       if(!vis){if(root.visible)root.visible=false;last=now;return}
       var dt=(now-last)/1000;last=now;
-      if(!(dt>0)||dt>.08)dt=.016;
+      if(!(dt>0))dt=.016;else if(dt>.10)dt=.10;
 
       G.camera.getWorldDirection(fwd);
       var yaw=Math.atan2(-fwd.x,-fwd.z);
-      // 低头穿模修复：第一人称身体用裁剪平面只留腰部以下，断面在膝盖附近；
-      // 低头俯视(fwd.y 明显为负)时相机会看进这个断面，露出两个发亮的膝盖截面。
-      // 低头超过阈值时隐藏整个第一人称身体，抬头后恢复——绝大多数 FPS 亦如此。
-      var lookDown=fwd.y<-0.42;
-      if(root.visible&&lookDown)root.visible=false;
-      else if(!root.visible&&!lookDown&&vis)root.visible=true;
+      // 双面内侧渲染避免低头时出现空心断面；保留双腿作为空间与动作锚点。
+      // 不再在低头时突然隐藏身体，抬头/低头都保持一致。
 
       var v=p.vel||{x:0,y:0,z:0};
       var sp=Math.hypot(v.x||0,v.z||0);
-      phase+=sp*dt*3.1;
+      var moveFx=-Math.sin(yaw),moveFz=-Math.cos(yaw);
+      var forwardSpeed=(v.x||0)*moveFx+(v.z||0)*moveFz;
+      var backTarget=sp>.35&&forwardSpeed<-.25?1:0;
+      curBack+=(backTarget-curBack)*Math.min(1,dt*8);
+      curJump+=((p.onGround===false?1:0)-curJump)*Math.min(1,dt*10);
       var amp=c01(sp/4.2);
-      // 速度 >2.0m/s 逐步过渡到冲跑姿态（大步幅 + 前倾 + 高弹跳）
-      var runAmt=c01((sp-2.0)/2.4);
+      // 与人物视检一致：走 3.2 / 冲跑 5.2 rad/s；倒退使用反向相位与后仰。
+      var runAmt=c01((sp-2.0)/2.4)*(1-.35*curBack);
+      var movePhase=Math.min(1,sp/1.4);
+      phase+=dt*(3.2*movePhase+(5.2-3.2)*runAmt)*(1-2*curBack);
       var cc=p.crouching?1:0;
       curCrouch+=(cc-curCrouch)*Math.min(1,dt*9);
 
-      // 动态骨骼：走路 / 冲跑 / 下蹲
-      window.__rigPose(rig,{move:amp,run:runAmt,aim:1,phase:phase,crouch:curCrouch,breath:phase*.5});
-      rig.body.position.y=-0.30*curCrouch-Math.abs(Math.sin(phase*2))*(.015+.030*runAmt)*amp;
+      window.__rigPose(rig,{move:amp,run:runAmt,back:curBack,aim:0,phase:phase,crouch:curCrouch,jump:curJump,breath:phase*.5});
+      window.__playerMotion={phase:phase,back:curBack,jump:curJump,crouch:curCrouch,move:amp,run:runAmt,speed:sp};
       // 模型正面朝 +Z，转 180° 与相机 -Z 前方一致
       root.rotation.y=yaw+Math.PI+Math.sin(phase)*.02*amp*(1-runAmt);
       root.rotation.z=Math.sin(phase)*.010*amp*(1-runAmt);
-      root.position.set(p.pos.x,p.pos.y,p.pos.z);
+      root.position.set(p.pos.x-Math.sin(yaw)*.32,p.pos.y,p.pos.z-Math.cos(yaw)*.32);
     }
     requestAnimationFrame(tick);
     window.__playerRig=rig;
@@ -7808,9 +7860,14 @@ errors ${window.__errors.length}${window.__errors.length?`
    队友只在第二关出现：在玩家周围随机位置跟随（不粘在身上）、自动射击敌人、拥有与玩家
    相同的生命/自动恢复；玩家或队友倒下都判任务失败。移动用引擎 moveCapsule 防穿模，
    动作用 __rigPose 驱动骨骼（走路摆腿、抬枪瞄准、射击后坐）。 */
-  (function(){
+  (function initEscortBuddy(){
     var G0=window.__G;
-    if(!G0||!G0.THREE||!G0.events||!window.__makeFullBody)return;
+    if(G0&&G0.showcase)return;
+    if(!G0||!G0.THREE||!G0.events||!G0.game||!G0.player||!window.__makeFullBody){
+      requestAnimationFrame(initEscortBuddy);return;
+    }
+    if(window.__buddyModuleActive)return;
+    window.__buddyModuleActive=true;
     var T=G0.THREE,BF=null,buddyRoot=null,buddyBox=null;
     var active=false,down=false,lastShot=0,lastHurt=-99,phase=0,tickLast=0;
     var MAXHP=100,HP=MAXHP;
@@ -7831,6 +7888,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       BF=window.__makeFullBody(T,"buddy");
       if(!BF)return null;
       buddyRoot=BF.root;
+      window.__buddyRig=BF;
       buddyRoot.name="escort-buddy";
       if(buddyRoot.userData&&buddyRoot.userData.soldierGLB)buddyRoot.userData.yawFix=Math.PI;
       G0.scene.add(buddyRoot);
@@ -7909,6 +7967,8 @@ errors ${window.__errors.length}${window.__errors.length?`
       return best;
     }
     var _tmpV=new T.Vector3(),_tmpD=new T.Vector3();
+    var animSpeed=0,aimAmt=0,buddyDebug={};
+    window.__buddyInspect=function(){return buddyDebug};
     function tick(now){
       requestAnimationFrame(tick);
       if(!active||down||!buddyRoot||!BF||!G0.player)return;
@@ -7916,7 +7976,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       if(st!=="playing")return;
       var wall=performance.now();
       var dt=(wall-tickLast)/1000;tickLast=wall;
-      if(!(dt>0)||dt>.08)dt=.016;
+      if(!(dt>0))dt=.016;else if(dt>.10)dt=.10;
       var p=G0.player,bp=buddyRoot.position;
 
       // 恢复：与玩家同参数
@@ -7929,8 +7989,15 @@ errors ${window.__errors.length}${window.__errors.length?`
       var mvx=(p.vel&&p.vel.x)||0,mvz=(p.vel&&p.vel.z)||0;
       var mvl=Math.hypot(mvx,mvz);
       if(mvl>0.4){
-        followDirX+=(mvx/mvl-followDirX)*Math.min(1,dt*6);
-        followDirZ+=(mvz/mvl-followDirZ)*Math.min(1,dt*6);
+        var desiredX=mvx/mvl,desiredZ=mvz/mvl;
+        // 突然前进→倒退时立即翻转跟随方向，不能慢慢穿过旧方向，
+        // 否则追随点会在镜头后停留数秒，队友看似不追或从侧面掠过。
+        if(followDirX*desiredX+followDirZ*desiredZ<-.20){
+          followDirX=desiredX;followDirZ=desiredZ;
+        }else{
+          followDirX+=(desiredX-followDirX)*Math.min(1,dt*8);
+          followDirZ+=(desiredZ-followDirZ)*Math.min(1,dt*8);
+        }
       }else{
         var byaw=p.yaw||0,tfx=-Math.sin(byaw),tfz=-Math.cos(byaw);
         followDirX+=(tfx-followDirX)*Math.min(1,dt*2);
@@ -7940,53 +8007,81 @@ errors ${window.__errors.length}${window.__errors.length?`
       followDirX/=fdl;followDirZ/=fdl;
       var fx=followDirX,fz=followDirZ;
       var yaw=Math.atan2(-fx,-fz);
-      // 目标点：玩家侧后方（后 2.6m、右 1.5m），如忠犬跟在脚边；距离过远时加速追赶
+      // 目标点位于运动方向的侧后方。主角倒退时，该点处于其视野前方，
+      // 缩短跟随距离，队友会朝镜头方向跑来，而不是横向追逐或越过主角。
       var far=Math.hypot(bp.x-p.pos.x,bp.z-p.pos.z);
-      var back=2.6,side=1.5;
+      var pfx=-Math.sin(p.yaw||0),pfz=-Math.cos(p.yaw||0);
+      var backpedal=mvl>.4&&(mvx*pfx+mvz*pfz)<-.3;
+      var back=backpedal?2.40:2.6,side=backpedal?.45:1.5;
       if(far>8){back=1.8;side=1.0}
       var tx=p.pos.x-fx*back+(-fz)*side;
       var tz=p.pos.z-fz*back+(fx)*side;
-      // 用引擎胶囊碰撞移动过去：防穿墙/穿模，带墙体滑动
       var dx=tx-bp.x,dz=tz-bp.z,dist=Math.hypot(dx,dz);
-      var moved=0;
+      var speedLimit=(dist>1.0||far>3.5)?4.6:2.0;
+      if(far>8)speedLimit=5.4;
+      var moved=0,moveDx=0,moveDz=0;
       // 关键：移动前临时收起队友自己的碰撞盒，否则 moveCapsule 会把队友
       // 从自己盒中心弹开（实测每帧弹飞 0.68m），导致队友乱跑/跑出视野。
       // 队友移动完成后再把盒同步回新位置，玩家仍会被这个盒挡住。
       if(buddyBox)buddyBox.min.y=buddyBox.max.y=-999;
       if(dist>0.15&&G0.physics&&G0.physics.moveCapsule){
-        var step=Math.min(dist,2.2*dt);         // 队友速度上限（常态走路，不再满速冲跑）
-        _tmpD.set(dx/dist,0,dz/dist);
-        var before={x:bp.x,z:bp.z};
-        _tmpV.set(bp.x,bp.y,bp.z);
-        G0.physics.moveCapsule(_tmpV,_tmpD,step,0.34,1.8,false);
-        bp.x=_tmpV.x;bp.z=_tmpV.z;bp.y=p.pos.y;
-        moved=Math.hypot(bp.x-before.x,bp.z-before.z);
+        var step=Math.min(dist,speedLimit*dt);
+        var before={x:bp.x,y:bp.y,z:bp.z};
+        function tryFollowMove(ax,az,angle){
+          var ca=Math.cos(angle||0),sa=Math.sin(angle||0);
+          var rx=ax*ca-az*sa,rz=ax*sa+az*ca;
+          var v=new T.Vector3(before.x,before.y,before.z);
+          _tmpD.set(rx/dist,0,rz/dist);
+          G0.physics.moveCapsule(v,_tmpD,step,0.34,1.8,false);
+          var mx=v.x-before.x,mz=v.z-before.z;
+          return {x:v.x,z:v.z,dx:mx,dz:mz,moved:Math.hypot(mx,mz),
+            score:Math.hypot(tx-v.x,tz-v.z)};
+        }
+        var chosen=tryFollowMove(dx,dz,0);
+        // 直线被箱体挡住时，尝试左右 60° / 120°，选能继续接近目标的路线。
+        if(chosen.moved<Math.min(.045,step*.25)&&dist>.55){
+          var angles=[Math.PI/3,-Math.PI/3,Math.PI*2/3,-Math.PI*2/3];
+          for(var ai=0;ai<angles.length;ai++){
+            var alt=tryFollowMove(dx,dz,angles[ai]);
+            if(alt.moved>.02&&alt.score<chosen.score-.005){chosen=alt;}
+          }
+        }
+        bp.x=chosen.x;bp.z=chosen.z;bp.y=p.pos.y;
+        moveDx=chosen.dx;moveDz=chosen.dz;
+        moved=chosen.moved;
       }else if(dist<=0.15){
         bp.y=p.pos.y;
       }
 
-      // 面向最近敌人或玩家朝向；模型正面 +Z，叠加 180° 修正
+      // 移动时身体必须朝向实际位移；停下后才转向敌人或跟随方向。
+      var vRaw=moved/Math.max(1e-4,dt);
       var en=nearestEnemy(bp.x,bp.z,42);
-      var face=en?Math.atan2(-(en.pos.x-bp.x),-(en.pos.z-bp.z)):Math.atan2(-followDirX,-followDirZ);
-      face+=(buddyRoot.userData.yawFix||0);
+      var yawFix=buddyRoot.userData.yawFix||0;
+      var moveYaw=vRaw>.25?Math.atan2(-moveDx,-moveDz)+yawFix:null;
+      var enemyYaw=en?Math.atan2(-(en.pos.x-bp.x),-(en.pos.z-bp.z))+yawFix:null;
+      var face=moveYaw!=null?moveYaw:(enemyYaw!=null?enemyYaw:Math.atan2(-followDirX,-followDirZ)+yawFix);
       var diff=((face-buddyRoot.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
-      buddyRoot.rotation.y+=diff*Math.min(1,dt*7);
+      var turnRate=(moveYaw!=null&&Math.abs(diff)>.8)?18:10;
+      buddyRoot.rotation.y+=diff*Math.min(1,dt*turnRate);
+      var turnError=Math.abs(((face-buddyRoot.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI);
+      var alignment=Math.max(.25,Math.min(1,1-turnError/1.2));
 
-      // 动态骨骼动画：步速随实际位移；有敌人时抬枪瞄准；射击脉冲
-      var vRaw=moved/Math.max(1e-4,dt);   // 实际速度 m/s
-      // 队友跟随速度上限 3.2m/s。旧版用 (vRaw-1.9)/1.3 判冲跑，
-      // 但队友只要移动就几乎总是满速 3.2 → runAmt 恒为 1 → 腿永远在冲跑，
-      // 看起来像疯狂倒腾腿的异常步态。改为按速度分档：
-      //   静止~1.2 站立/慢走、1.2~2.4 正常走、>2.4 才逐步进入冲跑。
-      // 同时跟随速度本身降到 2.2m/s 上限，常态就是自然走路。
-      var sp=Math.max(0,Math.min(1,vRaw/2.2));
-      var runAmt=Math.max(0,Math.min(1,(vRaw-2.4)/0.8));
-      phase+=dt*3.4*(.25+sp)*(1+.55*runAmt);
+      // 与视检一致的速度分档和步频；接近跟随点后平滑减速。
+      animSpeed+=(vRaw-animSpeed)*Math.min(1,dt*10);
+      var moveAmt=Math.max(0,Math.min(1,animSpeed/1.6));
+      var runAmt=Math.max(0,Math.min(1,(animSpeed-1.6)/2.4))*alignment;
+      var movePhase=Math.min(1,animSpeed/1.4);
+      phase+=dt*(3.2*movePhase+(5.2-3.2)*runAmt);
+      var canEngage=!!en&&vRaw<.8;
+      aimAmt+=((canEngage?1:0)-aimAmt)*Math.min(1,dt*8);
       shootPulse=Math.max(0,shootPulse-dt*6);
       if(window.__rigPose&&BF){
-        window.__rigPose(BF,{move:sp,run:runAmt,aim:en?1:0,shoot:shootPulse,phase:phase,breath:phase*.5,ikLegs:true});
+        window.__rigPose(BF,{move:moveAmt,run:runAmt,aim:aimAmt,shoot:shootPulse*aimAmt,phase:phase,breath:phase*.5});
       }
-      BF.body.position.y=(buddyRoot.userData.baseY||0)-Math.abs(Math.sin(phase*2))*(.004+.012*runAmt)*sp;
+      buddyDebug={active:true,backpedal:backpedal,speed:vRaw,smoothSpeed:animSpeed,move:moveAmt,run:runAmt,
+        aim:aimAmt,shoot:shootPulse*aimAmt,rotationY:buddyRoot.rotation.y,moveYaw:moveYaw,face:face,
+        facingError:moveYaw==null?0:Math.abs(((buddyRoot.rotation.y-moveYaw+Math.PI*3)%(Math.PI*2))-Math.PI),
+        position:{x:bp.x,y:bp.y,z:bp.z},target:{x:tx,z:tz},distance:far,phase:phase};
 
       // 碰撞盒跟随队友实体（bp 是 moveCapsule 移动后的结果），不绑定玩家位置；
       // 玩家/敌人的 moveCapsule 会把这个盒当作障碍，队友不再像"粘"在主角身上。
@@ -7997,7 +8092,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       }
 
       // 自动射击：0.75 秒一发，复用引擎 playerShot 的命中判定与特效
-      if(en&&G0.combat&&wall/1000-lastShot>.75){
+      if(canEngage&&G0.combat&&wall/1000-lastShot>.75){
         lastShot=wall/1000;shootPulse=1;
         var eye=new T.Vector3(bp.x,bp.y+1.42,bp.z);
         var aim=new T.Vector3(en.pos.x,en.pos.y+(en.type==="hound"?.45:.15),en.pos.z);
