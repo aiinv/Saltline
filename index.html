@@ -7968,6 +7968,8 @@ errors ${window.__errors.length}${window.__errors.length?`
     }
     var _tmpV=new T.Vector3(),_tmpD=new T.Vector3();
     var animSpeed=0,aimAmt=0,buddyDebug={};
+    // 跟随半径：被拉开超过 10m 才开始追，追到 5.5m 内停下待命（滞回，避免来回抖动）
+    var CHASE_START=10.0,CHASE_STOP=5.5,chasing=false;
     window.__buddyInspect=function(){return buddyDebug};
     function tick(now){
       requestAnimationFrame(tick);
@@ -8012,13 +8014,19 @@ errors ${window.__errors.length}${window.__errors.length?`
       var far=Math.hypot(bp.x-p.pos.x,bp.z-p.pos.z);
       var pfx=-Math.sin(p.yaw||0),pfz=-Math.cos(p.yaw||0);
       var backpedal=mvl>.4&&(mvx*pfx+mvz*pfz)<-.3;
-      var back=backpedal?2.40:2.6,side=backpedal?.45:1.5;
-      if(far>8){back=1.8;side=1.0}
-      var tx=p.pos.x-fx*back+(-fz)*side;
-      var tz=p.pos.z-fz*back+(fx)*side;
-      var dx=tx-bp.x,dz=tz-bp.z,dist=Math.hypot(dx,dz);
-      var speedLimit=(dist>1.0||far>3.5)?4.6:2.0;
-      if(far>8)speedLimit=5.4;
+      // 只做「掉队补给」式跟随：拉开到 10m 以上才追，接近到 5.5m 就停在原地待命，
+      // 不再贴身挂在主角身后，也不随主角小幅移动反复挪位。
+      if(far>CHASE_START)chasing=true;
+      else if(far<CHASE_STOP)chasing=false;
+      var back=backpedal?2.40:3.20,side=backpedal?.45:1.20;
+      var tx=bp.x,tz=bp.z,dist=0,dx=0,dz=0;
+      if(chasing){
+        tx=p.pos.x-fx*back+(-fz)*side;
+        tz=p.pos.z-fz*back+(fx)*side;
+        dx=tx-bp.x;dz=tz-bp.z;dist=Math.hypot(dx,dz);
+      }
+      var speedLimit=dist>1.0?4.6:2.0;
+      if(far>14)speedLimit=5.4;
       var moved=0,moveDx=0,moveDz=0;
       // 关键：移动前临时收起队友自己的碰撞盒，否则 moveCapsule 会把队友
       // 从自己盒中心弹开（实测每帧弹飞 0.68m），导致队友乱跑/跑出视野。
@@ -8049,7 +8057,10 @@ errors ${window.__errors.length}${window.__errors.length?`
         bp.x=chosen.x;bp.z=chosen.z;bp.y=p.pos.y;
         moveDx=chosen.dx;moveDz=chosen.dz;
         moved=chosen.moved;
-      }else if(dist<=0.15){
+      }else if(!chasing){
+        // 待命：只平滑贴合主角所在高度，不做水平位移
+        bp.y+=(p.pos.y-bp.y)*Math.min(1,dt*6);
+      }else{
         bp.y=p.pos.y;
       }
 
@@ -8078,7 +8089,7 @@ errors ${window.__errors.length}${window.__errors.length?`
       if(window.__rigPose&&BF){
         window.__rigPose(BF,{move:moveAmt,run:runAmt,aim:aimAmt,shoot:shootPulse*aimAmt,phase:phase,breath:phase*.5});
       }
-      buddyDebug={active:true,backpedal:backpedal,speed:vRaw,smoothSpeed:animSpeed,move:moveAmt,run:runAmt,
+      buddyDebug={active:true,backpedal:backpedal,chasing:chasing,speed:vRaw,smoothSpeed:animSpeed,move:moveAmt,run:runAmt,
         aim:aimAmt,shoot:shootPulse*aimAmt,rotationY:buddyRoot.rotation.y,moveYaw:moveYaw,face:face,
         facingError:moveYaw==null?0:Math.abs(((buddyRoot.rotation.y-moveYaw+Math.PI*3)%(Math.PI*2))-Math.PI),
         position:{x:bp.x,y:bp.y,z:bp.z},target:{x:tx,z:tz},distance:far,phase:phase};
