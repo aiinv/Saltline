@@ -50,7 +50,7 @@ https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
 | `&spin=` | `1` | 自动缓慢旋转展示（默认关闭，可拖动手动旋转） |
 
 - **动态姿态**：`walk`／`run` 为实时骨骼动画，行走与冲跑；`crouch` 下蹲、`aim` 举枪瞄准、`shoot` 射击后坐均为独立动作。
-- **键盘操作**：`1`–`8` 切换视角（front/side/back/low/top/walk/crouch/fp），`R` 冲跑、`A` 瞄准、`F` 射击、`9` 切换人物、`方向键` 微调机位；鼠标拖动旋转、滚轮缩放。
+- **键盘操作**：`1`–`8` 切换视角（front/side/back/low/top/walk/crouch/fp），`R` 冲跑、`A` 瞄准、`F` 射击、`J` 跳跃、`9` 切换人物、`方向键` 微调机位；鼠标拖动旋转、滚轮缩放。
 - 姿态与人物会实时写回地址栏，方便复制分享当前视角。
 
 ### 检视页参数速查（完整枚举）
