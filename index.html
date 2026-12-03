@@ -6843,6 +6843,60 @@ function LP(i){
 
   var cur="front",phase=0,az=0,el=0,zoom=1,drag=false,px=0,py=0;
   var spin=(i.params&&(i.params.spin==="1"||i.params.spin==="true"))?1:0;
+  // ===== 视检页操控：方向键走位 / Shift 加速 / Space 跳跃 / C 下蹲 =====
+  // 视角（方位角 az、俯仰 el、距离 zoom）保持不变，只随人物平移，
+  // 步态与游戏内共用 __rigPose：走 3.2、冲跑 5.2 rad/s，倒退反向相位。
+  var mv={x:0,z:0,y:0,vy:0,ground:true,phase:0,speed:0,back:0,crouch:0,jump:0,active:false};
+  var keys={up:0,down:0,left:0,right:0,sprint:0,crouch:0,jump:0};
+  function locoStep(dt){
+    var f=(keys.up?1:0)-(keys.down?1:0),s=(keys.right?1:0)-(keys.left?1:0);
+    var moving=(f!==0||s!==0);
+    var cd=new T.Vector3();i.camera.getWorldDirection(cd);cd.y=0;
+    if(cd.lengthSq()<1e-8)cd.set(0,0,1);
+    cd.normalize();
+    var rx=cd.z,rz=-cd.x;                    // 相机右侧
+    var dx=cd.x*f+rx*s,dz=cd.z*f+rz*s,dl=Math.hypot(dx,dz);
+    if(dl>1e-4){dx/=dl;dz/=dl}
+    var backOnly=(f<0&&s===0);
+    var base=backOnly?((keys.sprint)?3.6:1.5):((keys.sprint)?4.8:1.9);
+    if(keys.crouch)base*=.45;
+    mv.speed+=((moving?base:0)-mv.speed)*Math.min(1,dt*(moving?9:14));
+    if(!moving&&mv.speed<.02)mv.speed=0;
+    mv.back+=((backOnly?1:0)-mv.back)*Math.min(1,dt*9);
+    mv.crouch+=((keys.crouch?1:0)-mv.crouch)*Math.min(1,dt*9);
+    if(mv.ground&&keys.jump){mv.vy=5.4;mv.ground=false;keys.jump=0}
+    if(!mv.ground){
+      mv.vy-=16*dt;mv.y+=mv.vy*dt;
+      if(mv.y<=0){mv.y=0;mv.vy=0;mv.ground=true}
+    }
+    mv.jump+=((mv.ground?0:1)-mv.jump)*Math.min(1,dt*12);
+    // 朝移动方向转身；只按后键时保持朝向做倒退步（与游戏 back 参数一致）
+    if(dl>1e-4&&!backOnly){
+      var camYaw=Math.atan2(cd.x,cd.z);
+      var want=Math.atan2(-dx,-dz);
+      var delta=((want-camYaw+Math.PI*3)%(Math.PI*2))-Math.PI;
+      var tgt=baseYaw+delta;
+      var d2=((tgt-root.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+      root.rotation.y+=d2*Math.min(1,dt*10);
+    }
+    if(mv.speed>.001){
+      mv.x+=dx*mv.speed*dt;mv.z+=dz*mv.speed*dt;
+      var rr=Math.hypot(mv.x,mv.z);
+      if(rr>7){mv.x*=7/rr;mv.z*=7/rr}
+    }
+    var moveAmt=Math.min(1,mv.speed/1.6);
+    var runAmt=Math.max(0,Math.min(1,(mv.speed-1.9)/2.2));
+    mv.phase+=dt*(3.2*Math.min(1,mv.speed/1.4)+(5.2-3.2)*runAmt)*(1-2*mv.back);
+    if(window.__rigPose&&FB){
+      window.__rigPose(FB,{move:moveAmt,run:runAmt,back:mv.back,aim:0,phase:mv.phase,
+        crouch:mv.crouch,jump:mv.jump,jumpHeight:mv.y,breath:mv.phase*.5});
+    }
+    root.position.set(mv.x,mv.y+(cur==="fp"?-.32:0),mv.z);
+    mv.yaw=root.rotation.y;
+    mv.active=(moving||!mv.ground||mv.speed>.01||mv.back>.02||mv.crouch>.02);
+    window.__loco=mv;window.__locoKeys=keys;
+    place();
+  }
 
   function stepPose(){
     var sw=Math.sin(phase);
@@ -6930,6 +6984,7 @@ function LP(i){
     var p=POSE[cur]||POSE.front,cam,tg;
     if(p.eye){
       tg=p.tgt.slice();
+      tg[0]+=mv.x;tg[1]+=mv.y*.6;tg[2]+=mv.z;
       var ex=p.eye[0]-tg[0],ez=p.eye[2]-tg[2];
       var a0=Math.atan2(ex,ez)+az;
       var rr=Math.sqrt(ex*ex+ez*ez)*zoom;
@@ -6938,8 +6993,8 @@ function LP(i){
       var d=p.dir,L=Math.sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);
       var r=p.d*zoom,ca=Math.cos(az),sa=Math.sin(az);
       var rx=(d[0]/L)*ca+(d[2]/L)*sa,rz=-(d[0]/L)*sa+(d[2]/L)*ca;
-      tg=[ctr.x,ctr.y,ctr.z];
-      cam=[ctr.x+rx*r,ctr.y+(d[1]/L)*r+el,ctr.z+rz*r];
+      tg=[ctr.x+mv.x,ctr.y+mv.y*.6,ctr.z+mv.z];
+      cam=[tg[0]+rx*r,tg[1]+(d[1]/L)*r+el,tg[2]+rz*r];
     }
     var f=cam.map(function(q){return +q.toFixed(3)});
     if(window.__setShot)window.__setShot({cam:f.join(",")+","+tg.map(function(q){return +q.toFixed(3)}).join(","),fov:p.fov});
@@ -6965,13 +7020,16 @@ function LP(i){
   function refresh(){
     setPose(cur);
     place();
-    hud.textContent=(kind==="buddy"?"护送队友":"突击队员")+" · "+cur+"（"+(LABEL[cur]||"")+"）\n1-8 视角 · R 冲跑 · J 跳跃 · A 瞄准 · F 射击 · 9 换人 · 拖动旋转 / 滚轮缩放";
+    hud.textContent=(kind==="buddy"?"护送队友":"突击队员")+" · "+cur+"（"+(LABEL[cur]||"")+"）\n方向键 走位 · Shift 加速跑 · Space 跳跃 · C 下蹲 · 1-8 预设视角 · 9 换人 · 拖动旋转 / 滚轮缩放";
     syncUrl();
   }
 
   function pick(name){
     if(!POSE[name])return;
     az=0;el=0;zoom=1;phase=2.2;
+    mv.x=0;mv.z=0;mv.y=0;mv.vy=0;mv.ground=true;mv.speed=0;mv.back=0;mv.crouch=0;mv.jump=0;mv.phase=0;mv.active=false;
+    keys.up=0;keys.down=0;keys.left=0;keys.right=0;keys.jump=0;
+    if(root)root.position.set(0,0,0);
     setPose(name);refresh();
   }
 
@@ -6997,9 +7055,15 @@ function LP(i){
     },{passive:false});
     window.addEventListener("keydown",function(e){
       var k=e.key;
-      if(k>="1"&&k<="8"){pick(NAMES[+k-1])}
+      if(k==="ArrowLeft"){keys.left=1;e.preventDefault()}
+      else if(k==="ArrowRight"){keys.right=1;e.preventDefault()}
+      else if(k==="ArrowUp"){keys.up=1;e.preventDefault()}
+      else if(k==="ArrowDown"){keys.down=1;e.preventDefault()}
+      else if(k===" "||k==="Spacebar"){if(!e.repeat)keys.jump=1;e.preventDefault()}
+      else if(k==="c"||k==="C"){keys.crouch=1}
+      else if(k==="Shift"){keys.sprint=1}
+      else if(k>="1"&&k<="8"){pick(NAMES[+k-1])}
       else if(k==="r"||k==="R"){pick("run")}
-      else if(k==="j"||k==="J"){pick("jump")}
       else if(k==="a"||k==="A"){pick("aim")}
       else if(k==="f"||k==="F"){pick("shoot")}
       else if(k==="9"){
@@ -7008,10 +7072,16 @@ function LP(i){
         u.searchParams.set("char",kind==="buddy"?"player":"buddy");
         location.href=u.pathname+u.search+u.hash;
       }
-      else if(k==="ArrowLeft"){az-=.25;place()}
-      else if(k==="ArrowRight"){az+=.25;place()}
-      else if(k==="ArrowUp"){el=Math.min(1.7,el+.15);place()}
-      else if(k==="ArrowDown"){el=Math.max(-1.0,el-.15);place()}
+    });
+    window.addEventListener("keyup",function(e){
+      var k=e.key;
+      if(k==="ArrowLeft")keys.left=0;
+      else if(k==="ArrowRight")keys.right=0;
+      else if(k==="ArrowUp")keys.up=0;
+      else if(k==="ArrowDown")keys.down=0;
+      else if(k===" "||k==="Spacebar")keys.jump=0;
+      else if(k==="c"||k==="C")keys.crouch=0;
+      else if(k==="Shift")keys.sprint=0;
     });
   }
 
@@ -7036,8 +7106,16 @@ function LP(i){
     },
     setPhase:function(v){phase=+v||0;if(cur==="walk"||cur==="run")stepPose();else setPose(cur);return this.inspect()},
     update:function(dt){
-      if(spin){az+=dt*.4;place()}
-      if(cur==="walk"||cur==="run"){phase+=dt*(cur==="run"?5.2:3.2);stepPose()}
+      if(spin&&!mv.active){az+=dt*.4;place()}
+      var walkKey=(keys.up||keys.down||keys.left||keys.right);
+      if(walkKey||keys.crouch||keys.jump||!mv.ground||mv.speed>.01||mv.crouch>.02||mv.back>.02){
+        locoStep(dt);
+      }else if(mv.active){
+        mv.active=false;setPose(cur);
+        if(mv.yaw!=null)root.rotation.y=mv.yaw;
+        root.position.set(mv.x,mv.y+(cur==="fp"?-.32:0),mv.z);
+        place();
+      }else if(cur==="walk"||cur==="run"){phase+=dt*(cur==="run"?5.2:3.2);stepPose()}
     }
   };
 }
