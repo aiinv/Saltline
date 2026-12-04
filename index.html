@@ -6455,7 +6455,26 @@ window.__buildRig = function(THREE, variant){
   for(var i=0;i<NB;i++){tmpM.identity();tmpM.toArray(boneMats,i*16);}
   var boneUniform={value:boneMats};
 
-  // ---- 顶点着色器注入：用骨骼矩阵蒙皮 ----
+  // ---- 骨骼矩阵贴图 ----
+  // 移动端顶点 uniform 上限通常只有 256 个 vec4，62 根骨骼的 mat4[62] 就要 248 个，
+  // 加上内置矩阵会直接编译失败（手机视检里只剩不蒙皮的枪）。改为 NB*4 个 RGBA 纹素采样。
+  var boneW=NB*4;
+  var boneTex=new T.DataTexture(boneMats,boneW,1,T.RGBAFormat,T.FloatType);
+  boneTex.minFilter=boneTex.magFilter=T.NearestFilter;
+  boneTex.generateMipmaps=false;
+  boneTex.flipY=false;
+  boneTex.needsUpdate=true;
+  var boneTexUniform={value:boneTex},boneWUniform={value:boneW};
+
+  // 手臂顶点遮罩：第一人称看向地面时整条手臂丢弃，避免挡视线
+  var armIdx={};
+  (function(){
+    for(var nm in R.boneByName){
+      if(/^[LR]Arm/.test(nm)&&nm.indexOf('Collarbone')<0)armIdx[R.boneByName[nm]]=true;
+    }
+  })();
+  var hideUniform={value:0};
+
   function makeGeo(pr){
     var geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(pr.p,3));
@@ -6465,29 +6484,45 @@ window.__buildRig = function(THREE, variant){
     // 关节索引(4)与权重(4)
     geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(pr.j,4));
     geo.setAttribute('skinWeight',new T.Float32BufferAttribute(pr.w,4));
+    var vc=pr.p.length/3,hm=new Float32Array(vc);
+    for(var vi=0;vi<vc;vi++){
+      var j4=vi*4,sum=0;
+      for(var k=0;k<4;k++)if(armIdx[pr.j[j4+k]])sum+=pr.w[j4+k];
+      hm[vi]=sum>=0.5?1:0;
+    }
+    geo.setAttribute('hideArm',new T.Float32BufferAttribute(hm,1));
     geo.computeBoundingSphere();
     return geo;
   }
   function patchMaterial(mat){
     mat.onBeforeCompile=function(sh){
-      sh.uniforms.uBones=boneUniform;
-      sh.vertexShader='attribute vec4 skinIndex;\nattribute vec4 skinWeight;\nuniform mat4 uBones['+NB+'];\n'+sh.vertexShader;
+      sh.uniforms.uBoneTex=boneTexUniform;
+      sh.uniforms.uBoneW=boneWUniform;
+      sh.uniforms.uHideArms=hideUniform;
+      sh.vertexShader='attribute vec4 skinIndex;\nattribute vec4 skinWeight;\nattribute float hideArm;\nvarying float vHideArm;\nuniform highp sampler2D uBoneTex;\nuniform float uBoneW;\n'+sh.vertexShader;
       // 在 begin_vertex 之后替换 transformed/normal 计算
       var inj=[
         '#include <begin_vertex>',
         'vec4 skP=vec4(0.0); vec3 skN=vec3(0.0);',
         'for(int k=0;k<4;k++){',
         '  int bi=int(skinIndex[k]); float w=skinWeight[k];',
-        '  mat4 bm=uBones[bi];',
+        '  vec4 c0=texture2D(uBoneTex,vec2((float(bi)*4.0+0.5)/uBoneW,0.5));',
+        '  vec4 c1=texture2D(uBoneTex,vec2((float(bi)*4.0+1.5)/uBoneW,0.5));',
+        '  vec4 c2=texture2D(uBoneTex,vec2((float(bi)*4.0+2.5)/uBoneW,0.5));',
+        '  vec4 c3=texture2D(uBoneTex,vec2((float(bi)*4.0+3.5)/uBoneW,0.5));',
+        '  mat4 bm=mat4(c0,c1,c2,c3);',
         '  skP+=bm*vec4(position,1.0)*w;',
         '  skN+=(mat3(bm)*normal)*w;',
         '}',
         'transformed=skP.xyz;',
-        'objectNormal=normalize(skN);'
+        'objectNormal=normalize(skN);',
+        'vHideArm=hideArm;'
       ].join('\n');
       sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>',inj);
+      sh.fragmentShader='uniform float uHideArms;\nvarying float vHideArm;\n'+sh.fragmentShader;
+      sh.fragmentShader=sh.fragmentShader.replace('void main() {','void main() {\n\tif(uHideArms>0.5&&vHideArm>0.5) discard;');
     };
-    mat.customProgramCacheKey=function(){return 'rigskin_'+NB;};
+    mat.customProgramCacheKey=function(){return 'rigskin_tex_'+NB;};
     return mat;
   }
 
@@ -6587,6 +6622,7 @@ window.__buildRig = function(THREE, variant){
       worldBones[i].copy(m);
       m.toArray(boneMats,i*16);
     }
+    boneTex.needsUpdate=true;
     updateGun();
   }
   function updateGun(){
@@ -6657,6 +6693,7 @@ window.__buildRig = function(THREE, variant){
     setAngles:setAngles, updateBones:updateBones,
     boneUniform:boneUniform,
     setFootLift:function(){}, // 兼容旧调用；抬脚由真实骨骼层级自然产生
+    setHideArms:function(v){hideUniform.value=v?1:0;},
     getBoneMatrix:function(name){var bi=B[name];return bi==null?null:worldBones[bi].clone()},
     getJoint:function(name){var bi=B[name];return bi==null?null:animPivots[bi].clone()},
     measureParts:measureParts,
@@ -6674,6 +6711,7 @@ window.__rigPose = function(rig, opts){
   function c01(v){return Math.max(0,Math.min(1,v||0));}
   var move=c01(opts.move),ph=opts.phase||0,aim=c01(opts.aim),shoot=c01(opts.shoot);
   var crouch=c01(opts.crouch),run=c01(opts.run),jump=c01(opts.jump),back=c01(opts.back),t=opts.breath||0;
+  var tuck=c01(opts.tuck);
   var s=Math.sin(ph),br=Math.sin(t*1.7)*0.008;
   var A={};
 
@@ -6689,37 +6727,42 @@ window.__rigPose = function(rig, opts){
     var knee=kneeBase+kneeAmp*swing;
     hip=hip*(1-crouch)+(-0.92)*crouch;
     knee=knee*(1-crouch)+1.65*crouch;
-    // 腾空：蹬伸后腿完全伸直（旧版收腿，改为直腿起跳）
+    // 踝关节俯仰：腿在身前→脚尖抬起，腿在身后→脚跟抬起。
+    // 旧版只让脚趾骨弯折，鞋底（跟→掌）始终贴平；改为整只脚绕踝翻转。
+    var pitch=0.62*hip*(1-crouch)*(1-jump);
+    // 腾空：离地先直腿蹬伸 → 空中收腿 → 下落时再伸直，落地走 crouch 缓冲
+    var tuckAmt=tuck*jump;
     hip=hip*(1-jump)+0.015*jump;
     knee=knee*(1-jump)+0.015*jump;
-    // 脚掌滚动：前摆脚尖上抬(Toe1负角)，后摆后跟抬起(Ankle正角)，落地放平
-    var rollF=Math.max(0,sa)*move*(1-crouch)*(1-jump);
-    var rollB=Math.max(0,-sa)*move*(1-crouch)*(1-jump);
-    var ankle=-(hip+knee)+(0.045*swing*move)*(1-crouch)*(1-jump)+0.16*rollB+0.015*jump;
-    return {hip:hip,knee:knee,ankle:ankle,swing:swing,rollF:rollF,rollB:rollB};
+    hip=hip*(1-tuckAmt)+(-1.02)*tuckAmt;
+    knee=knee*(1-tuckAmt)+1.85*tuckAmt;
+    var ankle=-(hip+knee)+pitch+0.045*swing*move*(1-crouch)*(1-jump)+0.015*jump;
+    return {hip:hip,knee:knee,ankle:ankle,swing:swing};
   }
   var L=leg(0),R=leg(Math.PI);
   A.LLegUpper={x:L.hip}; A.RLegUpper={x:R.hip};
   A.LLegCalf={x:L.knee}; A.RLegCalf={x:R.knee};
   A.LLegAnkle={x:L.ankle}; A.RLegAnkle={x:R.ankle};
-  // 脚尖上抬由脚趾骨实现（实测 Toe1 负角只抬鞋尖、后跟不动，正是脚跟先着地的姿态）
-  A.LLegToe1={x:-0.30*L.rollF+0.05*L.rollB};
-  A.RLegToe1={x:-0.30*R.rollF+0.05*R.rollB};
+  A.LLegToe1={x:0}; A.RLegToe1={x:0};
 
   // 瞄准/射击：正面对前方（旧版侧身 62°，不符合射击姿势），枪端平指向正前。
   // 实测：抬锁骨 .75 + 上臂 -.15 + 前臂 -.35 → 枪管仰角约 -7°（近水平），枪身横在胸前。
   // 前手（左臂）肘部向下弯曲托住护木，形成标准据枪姿势；后坐作用于肩与躯干。
   A.Pelvis={z:0};
-  A.Spine1={x:br+0.018*move+0.15*run*(1-0.60*back)-0.075*back*move-0.030*shoot,z:0.016*s*move*(1-run)};
+  A.Spine1={x:br+0.018*move+0.15*run*(1-0.60*back)-0.075*back*move,z:0.016*s*move*(1-run)};
   A.Spine2={x:0.040*run,z:0};
   A.Spine3={x:br*0.5+0.025*run,z:0};
-  A.NeckHead={x:-0.10*run-0.025*shoot,z:0};
-  var lift=0.75*aim+0.055*shoot;
+  A.NeckHead={x:-0.10*run,z:0};
+  var lift=0.75*aim;
   A.RArmCollarbone={x:-lift};
   A.LArmCollarbone={x:-lift};
-  A.RArmUpper1={x:-0.15*aim};  A.RArmForearm1={x:-0.35*aim};
-  // 前手（左臂）：上臂下压 + 前臂上收 → 肘部沉到肩下、手掌抬到护木下缘（实测手 y1.50 / 枪底 1.56）
-  A.LArmUpper1={x:0.20*aim};   A.LArmForearm1={x:-0.55*aim};
+  // 据枪（数值求解）：右臂把枪托抵到肩前，右手握把，枪管指向正前方（+Z）
+  A.RArmUpper1={x:-0.033*aim,z:-0.157*aim};
+  A.RArmForearm1={x:0.100*aim};
+  A.RArmHand={x:0.500*aim,z:-0.605*aim};
+  // 前手（左臂）：上臂内收前伸，手掌落在护木下缘，肘部收向胸前
+  A.LArmUpper1={x:-0.226*aim,z:-0.592*aim};
+  A.LArmForearm1={x:0.039*aim};
 
   rig.setAngles(A);
 
@@ -6835,9 +6878,9 @@ function LP(i){
     jump :{dir:[.95,.16,-.30],d:4.10,fov:32,leg:"jump"},
     aim   :{dir:[.95,.10,-.30],d:4.15,fov:32,leg:"aim"},
     shoot :{dir:[.95,.10,-.30],d:4.05,fov:32,leg:"shoot"},
-    // 第一人称低头：相机落在胸前正前方 30cm、胸口高度，向下俯瞰全身。
-    // 相机在体外所以不会穿模；同时不再裁剪上半身，看到的是完整模型。
-    fp    :{eye:[0,1.34,-.66],tgt:[0,.16,-.36],fov:74,leg:"stand"}
+    // 第一人称看向地面：相机在眼位（胸口上方），视点落在胸前 30cm 的地面；俯角约 78°，
+    // 并锁定最大俯仰范围，避免相机钻进躯干。手臂与枪由顶点遮罩隐藏，不挡腿脚。
+    fp    :{eye:[0,1.40,-.30],tgt:[0,0,-.55],fov:78,leg:"stand"}
   };
   if(isGLB&&DIST){
     Object.keys(POSE).forEach(function(k){
@@ -6855,9 +6898,25 @@ function LP(i){
   // ===== 视检页操控：方向键走位 / Shift 加速 / Space 跳跃 / C 下蹲 =====
   // 视角（方位角 az、俯仰 el、距离 zoom）保持不变，只随人物平移，
   // 步态与游戏内共用 __rigPose：走 3.2、冲跑 5.2 rad/s，倒退反向相位。
-  var mv={x:0,z:0,y:0,vy:0,ground:true,phase:0,speed:0,back:0,crouch:0,jump:0,
+  var mv={x:0,z:0,y:0,vy:0,ground:true,phase:0,speed:0,back:0,crouch:0,jump:0,tuck:0,
     jstate:0,jt:0,antic:0,impact:0,active:false};
   var keys={up:0,down:0,left:0,right:0,sprint:0,crouch:0,jump:0};
+  // 开火：枪口火光 + 枪声；瞄准（Q）不触发
+  function fireWeapon(){
+    if(!FB)return;
+    try{if(window.__G&&window.__G.audio&&window.__G.audio.resume)window.__G.audio.resume()}catch(e){}
+    try{
+      var mb=FB.measureGun();
+      if(mb){
+        var mp=new T.Vector3((mb.min[0]+mb.max[0])/2,(mb.min[1]+mb.max[1])/2,mb.max[2]);
+        FB.body.localToWorld(mp);
+        var q=FB.body.getWorldQuaternion(new T.Quaternion());
+        var dir=new T.Vector3(0,0,1).applyQuaternion(q);
+        if(window.__G.fx&&window.__G.fx.muzzleFlash)window.__G.fx.muzzleFlash(mp,dir,{scale:.85});
+      }
+    }catch(e){}
+    try{if(window.__G.events)window.__G.events.emit("weapon:fire",{variant:1,gain:1,jitter:.01})}catch(e){}
+  }
   function locoStep(dt){
     var f=(keys.up?1:0)-(keys.down?1:0),s=(keys.right?1:0)-(keys.left?1:0);
     var moving=(f!==0||s!==0);
@@ -6882,7 +6941,10 @@ function LP(i){
       if(mv.jt>=0.16){mv.jstate=2;mv.jt=0;mv.antic=0;mv.vy=5.4;mv.ground=false}
     }else if(mv.jstate===2){
       mv.vy-=16*dt;mv.y+=mv.vy*dt;
-      if(mv.y<=0){mv.y=0;mv.vy=0;mv.ground=true;mv.jstate=3;mv.jt=0;mv.impact=1;mv.jump=0}
+      // 空中收腿：离地后收，接近落地前伸直达 ~4.2m/s 下落速度
+      var wantTuck=Math.max(0,Math.min(1,(4.2-Math.abs(mv.vy))/3.2));
+      mv.tuck+=(wantTuck-mv.tuck)*Math.min(1,dt*12);
+      if(mv.y<=0){mv.y=0;mv.vy=0;mv.ground=true;mv.jstate=3;mv.jt=0;mv.impact=1;mv.jump=0;mv.tuck=0}
     }else if(mv.jstate===3){
       mv.jt+=dt;mv.impact=Math.max(0,1-mv.jt/0.24);
       if(mv.jt>=0.24){mv.jstate=0;mv.impact=0;mv.jt=0}
@@ -6909,7 +6971,7 @@ function LP(i){
       // 蓄力与落地缓冲都走 crouch 通道，与按键下蹲叠加取深的一次
       var absorb=Math.max(mv.crouch,mv.antic*0.85,mv.impact*0.9);
       window.__rigPose(FB,{move:moveAmt,run:runAmt,back:mv.back,aim:0,phase:mv.phase,
-        crouch:absorb,jump:mv.jump,jumpHeight:mv.y,breath:mv.phase*.5});
+        crouch:absorb,jump:mv.jump,tuck:mv.tuck,jumpHeight:mv.y,breath:mv.phase*.5});
     }
     root.position.set(mv.x,mv.y,mv.z);
     mv.yaw=root.rotation.y;
@@ -6942,25 +7004,12 @@ function LP(i){
 
   function setPose(name){
     var p=POSE[name]||POSE.front;cur=name;
-    if(FB&&FB.upper){
-      // GLB 是单一蒙皮网格，无法只隐藏上半身；用 clipping plane 裁掉 y>1.02 的部分
-      if(isGLB){
-        root.position.set(0,0,0);
-        root.traverse(function(o){
-          if(o.isMesh&&o.material){
-            var ms=Array.isArray(o.material)?o.material:[o.material];
-            ms.forEach(function(mt){
-              if(mt.clippingPlanes==null&&!mt.userData.clipInit){mt.userData.clipInit=true}
-              // 不再裁剪：第一人称相机已移到体外，全身模型完整显示，无穿模
-              mt.clippingPlanes=[];
-              mt.side=T.FrontSide;
-              mt.needsUpdate=true;
-            });
-          }
-        });
-        if(FB.gunMesh)FB.gunMesh.visible=true;
-        if(FB.fpCap)FB.fpCap.visible=false;
-      }else FB.upper.visible=true;
+    // 手臂与枪：第一人称看向地面时整条手臂丢弃、枪隐藏，其余姿态完整显示
+    if(FB){
+      if(FB.setHideArms)FB.setHideArms(name==="fp");
+      if(FB.gunMesh)FB.gunMesh.visible=(name!=="fp");
+      if(FB.fpCap)FB.fpCap.visible=false;
+      if(FB.upper&&!isGLB)FB.upper.visible=true;
     }
     if(p.leg==="crouch"){
       var k=ik(.30);
@@ -6974,7 +7023,7 @@ function LP(i){
     }else if(p.leg==="walk"||p.leg==="run"){
       stepPose();
     }else if(p.leg==="jump"){
-      if(window.__rigPose&&FB)window.__rigPose(FB,{jump:1,jumpHeight:.22,aim:0,breath:phase*.5});
+      if(window.__rigPose&&FB)window.__rigPose(FB,{jump:1,tuck:0.85,jumpHeight:.22,aim:0,breath:phase*.5});
       root.rotation.set(0,baseYaw,0);
     }else if(p.leg==="aim"||p.leg==="shoot"){
       if(isGLB){
@@ -7001,6 +7050,11 @@ function LP(i){
 
   function place(){
     var p=POSE[cur]||POSE.front,cam,tg;
+    // 第一人称看向地面：锁定俯仰/方位范围，避免相机转进身体或地面
+    if(cur==="fp"){
+      az=Math.max(-.5,Math.min(.5,az));
+      el=Math.max(-.12,Math.min(.32,el));
+    }
     if(p.eye){
       tg=p.tgt.slice();
       tg[0]+=mv.x;tg[1]+=mv.y*.6;tg[2]+=mv.z;
@@ -7096,7 +7150,7 @@ function LP(i){
       else if(kl>="1"&&kl<="8"){pick(NAMES[+kl-1])}
       else if(kl==="r"){pick("run")}
       else if(kl==="q"){pick("aim")}
-      else if(kl==="f"){pick("shoot")}
+      else if(kl==="f"){pick("shoot");fireWeapon()}
       else if(kl==="9"){
         var u=new URL(location.href);
         u.searchParams.set("show","player");
