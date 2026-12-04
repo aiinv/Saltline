@@ -5549,8 +5549,8 @@ function fR2(i){
   // 南 z=31（再向北收 2 米）、西 x=-40 回到道闸闸杆对齐线。
   // 西侧在车辆道闸处 z=0~8 断开，留 8m 通行口；网片与碰撞体同线同断。
   // 东侧靠海不设围栏，海岸与船体封住东侧。
-  seg(-40,-30,29.2,-30,100);
-  seg(-40,31,29.2,31,200);
+  seg(-40,-30,29.95,-30,100);
+  seg(-40,31,29.95,31,201);
   seg(-40,-30,-40,0,300);
   seg(-40,8,-40,31,301);
   // 西门门柱：z=0 与 z=8 是通行口两侧，网片与碰撞体不跨过中间通道
@@ -6884,6 +6884,8 @@ window.__rigPose = function(rig, opts){
   var crouch=c01(opts.crouch),run=c01(opts.run),jump=c01(opts.jump),back=c01(opts.back),t=opts.breath||0;
   var tuck=c01(opts.tuck),jv=opts.jumpVel||0;
   var s=Math.sin(ph),br=Math.sin(t*1.7)*0.008;
+  // 行走/奔跑时自动进入双手持枪（carry），静止/瞄准时由 aim 参数决定
+  var carry=Math.min(1,move*2.2), aimUse=Math.max(aim,carry);
   var A={};
 
   // 负髋角向前(+Z)，正膝角屈膝向后；脚踝抵消腿角，避免脚掌随小腿翻动。
@@ -6920,24 +6922,29 @@ window.__rigPose = function(rig, opts){
   // 瞄准/射击：枪托抵肩，右手握扳机，左手前伸托住护木下方。
   // 角度由骨骼关节位置数值求解，而非只旋转锁骨；枪口保持水平指向人物 +Z 前方。
   A.Pelvis={z:0};
-  A.Spine1={x:br+0.018*move+0.15*run*(1-0.60*back)-0.075*back*move-0.026*shoot+0.075*crouch*(1-jump)+0.045*jump,z:0.016*s*move*(1-run)};
-  A.Spine2={x:0.040*run-0.010*shoot,z:0};
+  // 持枪行进时躯干随步频左右摆、上下起伏：双臂与枪一起摆，握持关系不变。
+  var swayZ=0.016*s*move*(1-run)+0.020*s*move*aimUse;
+  var swayX=0.010*Math.cos(ph*2)*move*aimUse;
+  A.Spine1={x:br+0.018*move+0.15*run*(1-0.60*back)-0.075*back*move-0.026*shoot+0.075*crouch*(1-jump)+0.045*jump+swayX,z:swayZ};
+  A.Spine2={x:0.040*run-0.010*shoot,z:0.008*s*move*aimUse};
   A.Spine3={x:br*0.5+0.025*run,z:0};
   A.NeckHead={x:-0.10*run+0.012*shoot-0.035*jump,z:0};
   // 据枪（骨骼关节位置数值求解）：枪托抵右肩窝、右手握把、左手托护木下缘、枪管水平朝前。
   // 枪身朝向由 rig.setGunAim(aim) 摆正，持枪手（含手指）与枪共用同一张矩阵，握把与手掌始终贴合。
   // 角度按 aim 缩放：非瞄准姿态手臂自然下垂并随步伐轻微摆动。
-  var sw=0.06*move*Math.sin(ph)*(1-run)*(1-aim);
-  A.RArmCollarbone={x:-0.0098*aim,y:-0.1444*aim,z:-0.4312*aim};
-  A.RArmUpper1={x:-0.3500*aim+sw,y:-0.3691*aim,z:0};
-  A.RArmForearm1={x:0.0018*aim,y:0.0347*aim,z:0.0481*aim};
+  // 左臂抓住护木、与枪一起随步伐摆动，不再垂在身侧穿模。
+  var sw=0.05*move*Math.sin(ph)*(1-run)*(1-aimUse);
+  // 右臂外展留出自然夹角（肘部离躯干约 0.28m），枪托抵右肩窝、枪身摆正
+  A.RArmCollarbone={x:-0.2979*aimUse,y:0.0903*aimUse,z:-0.5400*aimUse};
+  A.RArmUpper1={x:0.0091*aimUse+sw,y:-0.4188*aimUse,z:0.0095*aimUse};
+  A.RArmForearm1={x:-0.3591*aimUse,y:-0.2497*aimUse,z:0.0394*aimUse};
   A.RArmHand={x:0,y:0,z:0};
-  A.LArmCollarbone={x:-0.3500*aim,y:0.2964*aim,z:-0.2698*aim};
-  A.LArmUpper1={x:-0.3470*aim-sw,y:-0.0054*aim,z:-0.0697*aim};
-  A.LArmForearm1={x:-0.0231*aim,y:0.1872*aim,z:-0.0601*aim};
+  A.LArmCollarbone={x:-0.4550*aimUse,y:0.1851*aimUse,z:-0.3782*aimUse};
+  A.LArmUpper1={x:-0.2388*aimUse-sw,y:0.0405*aimUse,z:-0.2349*aimUse};
+  A.LArmForearm1={x:-0.2913*aimUse,y:0.0446*aimUse,z:-0.0021*aimUse};
   A.LArmHand={x:0,y:0,z:0};
   // 手指：据枪时双手半握（右手扣握把、左手托握护木）
-  var grip=aim;
+  var grip=aimUse;
   ['Index','Mid','Ring','Pinky'].forEach(function(f){
     A['RArm'+f+'1']={x:0.75*grip,z:0.55*grip};A['RArm'+f+'2']={x:0.95*grip,z:0.70*grip};A['RArm'+f+'3']={x:0.65*grip,z:0.50*grip};
     A['LArm'+f+'1']={x:0.65*grip,z:0.48*grip};A['LArm'+f+'2']={x:0.85*grip,z:0.62*grip};A['LArm'+f+'3']={x:0.60*grip,z:0.46*grip};
@@ -6947,7 +6954,7 @@ window.__rigPose = function(rig, opts){
 
   rig.setAngles(A);
   if(rig.setGunHand)rig.setGunHand('R');
-  if(rig.setGunAim)rig.setGunAim(aim);
+  if(rig.setGunAim)rig.setGunAim(aimUse);
   if(rig.setGunRecoil)rig.setGunRecoil(shoot);
 
   // 由实际关节位置计算重心高度：较低的一只脚保持站立鞋底高度，另一脚自然抬起。
@@ -7574,7 +7581,8 @@ errors ${window.__errors.length}${window.__errors.length?`
 
 
 
-      var ex={x:28.2,y:0,z:20.4};
+      // 撤离点改到大船顶部右侧（顶层甲板 y=24.4，右舷靠船尾一侧）
+      var ex={x:46.5,y:24.42,z:-55.5};
       var data=toRuntime({
         root:root,
         playerStart:{pos:{x:26,y:.02,z:14},yaw:Math.atan2(16,18)},
@@ -7589,7 +7597,7 @@ errors ${window.__errors.length}${window.__errors.length?`
         coverPoints:L2.coverPoints.map(wx),
         interiorBoxes:L2.interiorBoxes.map(boxW),
         cinematicPath:[
-          {pos:{x:ex.x-2,y:1.7,z:ex.z+2},look:{x:ex.x-10,y:1.8,z:ex.z+6}},
+          {pos:{x:26,y:1.7,z:22},look:{x:34,y:2.2,z:10}},
           {pos:{x:-20,y:1.8,z:-18},look:{x:-8,y:1.8,z:-10}},
           {pos:{x:-8,y:1.8,z:-13},look:{x:0,y:2,z:0}},
           {pos:{x:2,y:1.8,z:4},look:{x:-2,y:2,z:-18}},
@@ -7741,6 +7749,36 @@ errors ${window.__errors.length}${window.__errors.length?`
       applyMap(init===2?2:1,true);
       G.game.menus.show("title");
     }).catch(function(e){window.__LM.stage2=0;window.__mapErr=String(e&&e.stack||e);G.game.menus.show("title")});
+
+    /* v60：删除小船北侧与红色货箱穿插的蓝色金属网框（护笼）
+       网框实际位置 x≈19.5~21.7、z≈21.8~23.0、高 1.3m，与红色货箱（z 到 23）重叠。
+       只裁该区域内的网片/蓝漆/镀锌管三角面，y 下限 0.12 保护地面。 */
+    (function removeBoatMeshCage(){
+      var timer=setInterval(function(){
+        var G=window.__G;
+        if(!window.__mapsReady||!G||!G.scene)return;
+        clearInterval(timer);
+        var T=G.THREE,removed=0;
+        G.scene.traverse(function(o){
+          if(!o.isMesh||!o.geometry||!o.material)return;
+          var nm=String(o.material.name||'').toLowerCase();
+          var cage=nm.indexOf('chain')>=0||nm.indexOf('blue')>=0||nm.indexOf('galv')>=0;
+          if(!cage)return;
+          var geo=o.geometry,pa=geo.attributes.position;
+          if(!pa)return;
+          o.updateWorldMatrix(true,false);
+          var idx=geo.index,n3=idx?idx.count/3:pa.count/3,keep=[],v=new T.Vector3(),hitHere=0;
+          for(var t=0;t<n3;t++){
+            var a=idx?idx.getX(t*3):t*3,b=idx?idx.getX(t*3+1):t*3+1,c=idx?idx.getX(t*3+2):t*3+2;
+            v.set((pa.getX(a)+pa.getX(b)+pa.getX(c))/3,(pa.getY(a)+pa.getY(b)+pa.getY(c))/3,(pa.getZ(a)+pa.getZ(b)+pa.getZ(c))/3).applyMatrix4(o.matrixWorld);
+            if(v.x>18.8&&v.x<22.4&&v.z>21.1&&v.z<23.5&&v.y>0.12&&v.y<1.75){hitHere++;continue}
+            keep.push(a,b,c);
+          }
+          if(hitHere){geo.setIndex(keep);geo.index.needsUpdate=true;geo.computeBoundingSphere();removed+=hitHere}
+        });
+        window.__cageRemoved=removed;
+      },400);
+    })();
 
     /* ================= v41 撤离艇驾驶（重写 / v47 修复岸边穿模） =================
        需求：
