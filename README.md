@@ -77,7 +77,6 @@ https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
 
 参数可组合，例如：`?bench`、`?q=medium&noaudio=1`、`?show=enemies&eshow=fight`、`?autostart=1&seed=42`。
 
-各检视页自身的参数（`&char=`、`&ppose=`、`&eshow=`、`&wpose=` 等）见上文速查表。
 
 ## 浏览器要求
 
