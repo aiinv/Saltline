@@ -6625,13 +6625,83 @@ window.__buildRig = function(THREE, variant){
     boneTex.needsUpdate=true;
     updateGun();
   }
+  // ---- 枪的挂接 ----
+  // 1) 枪网格顶点烘焙在"右手握持"的模型坐标里，绑定参考点取 RArmHand 枢轴。
+  // 2) gunHand 决定枪跟哪只手走；切到左手时用平移把握把搬到左手关节。
+  // 3) gunAim>0 时枪身朝向被"摆正"为枪管水平朝前(+Z)、枪身竖直(瞄具朝上)，
+  //    枪仍然跟着持枪手的位置移动，所以不会脱手，但不会随手腕歪斜。
+  var gunHand='L', gunAim=0, gunOffset=new T.Matrix4();
+  var gunFixRot=new T.Matrix4(), gunFixInv=new T.Matrix4();
+  (function(){
+    // 枪的主轴(枪口方向)与枪身"上"方向：对烘焙顶点做 PCA。
+    var n=g.p.length/3,cx=0,cy=0,cz=0;
+    for(var i=0;i<n;i++){cx+=g.p[i*3];cy+=g.p[i*3+1];cz+=g.p[i*3+2]}
+    cx/=n;cy/=n;cz/=n;
+    var xx=0,xy=0,xz=0,yy=0,yz=0,zz=0;
+    for(var i=0;i<n;i++){var dx=g.p[i*3]-cx,dy=g.p[i*3+1]-cy,dz=g.p[i*3+2]-cz;
+      xx+=dx*dx;xy+=dx*dy;xz+=dx*dz;yy+=dy*dy;yz+=dy*dz;zz+=dz*dz;}
+    var ax=1,ay=0,az=0;
+    for(var it=0;it<14;it++){
+      var nx=xx*ax+xy*ay+xz*az,ny=xy*ax+yy*ay+yz*az,nz=xz*ax+yz*ay+zz*az;
+      var L=Math.hypot(nx,ny,nz)||1;ax=nx/L;ay=ny/L;az=nz/L;
+    }
+    var pr=B['RArmHand']!=null?pivots[B['RArmHand']]:new T.Vector3(0,0,0);
+    // 枪口端 = 离右手更远的一端
+    var c0=cx*ax+cy*ay+cz*az,mn=1e9,mx=-1e9;
+    for(var i=0;i<n;i++){var p=g.p[i*3]*ax+g.p[i*3+1]*ay+g.p[i*3+2]*az;if(p<mn)mn=p;if(p>mx)mx=p;}
+    var A={x:cx+ax*(mn-c0),y:cy+ay*(mn-c0),z:cz+az*(mn-c0)};
+    var Bp={x:cx+ax*(mx-c0),y:cy+ay*(mx-c0),z:cz+az*(mx-c0)};
+    var da=Math.hypot(A.x-pr.x,A.y-pr.y,A.z-pr.z),db=Math.hypot(Bp.x-pr.x,Bp.y-pr.y,Bp.z-pr.z);
+    if(da>db){ax=-ax;ay=-ay;az=-az}
+    // 枪身"上"方向：垂直于枪轴，取握把(右手)所在一侧的反方向（握把/弹匣在下方）
+    var t=cx*ax+cy*ay+cz*az;
+    var hx=pr.x-(cx+ax*t),hy=pr.y-(cy+ay*t),hz=pr.z-(cz+az*t);
+    var d=hx*ax+hy*ay+hz*az;
+    var ux=hx-d*ax,uy=hy-d*ay,uz=hz-d*az;
+    var UL=Math.hypot(ux,uy,uz)||1;ux=-ux/UL;uy=-uy/UL;uz=-uz/UL;
+    var sx=ay*uz-az*uy,sy=az*ux-ax*uz,sz=ax*uy-ay*ux;
+    var src=new T.Matrix4().set(ax,ux,sx,0, ay,uy,sy,0, az,uz,sz,0, 0,0,0,1);
+    // 目标基：枪轴→+Z(前方)，枪身上→+Y，叉积→-X
+    var tgt=new T.Matrix4().set(0,0,-1,0, 0,1,0,0, 1,0,0,0, 0,0,0,1);
+    gunFixRot.copy(tgt).multiply(src.transpose());
+    gunFixInv.makeTranslation(-pr.x,-pr.y,-pr.z);
+    gunFixRot.multiply(gunFixInv);          // 先把握把参考点移到原点
+    gunFixInv.makeTranslation(pr.x,pr.y,pr.z);
+  })();
+  function gunBoneName(){return gunHand==='L'?'LArmHand':'RArmHand'}
+  var _mHand=new T.Matrix4(),_mFix=new T.Matrix4(),_gp=new T.Vector3(),_gq=new T.Quaternion(),_gs=new T.Vector3();
+  var _gp2=new T.Vector3(),_gq2=new T.Quaternion(),_gs2=new T.Vector3();
   function updateGun(){
-    // 枪和右手共用同一张蒙皮变换矩阵，身体、后坐和视角切换时都不会脱手。
-    var hb=B['RArmHand'];
+    var hb=B[gunBoneName()];
     if(hb==null)return;
-    gunMesh.matrix.copy(worldBones[hb]);
+    // 随手模式：枪与持枪手共用蒙皮矩阵
+    _mHand.copy(worldBones[hb]);
+    if(gunHand==='L'){
+      var pr=pivots[B['RArmHand']],pl=pivots[hb];
+      gunOffset.makeTranslation(pl.x-pr.x,pl.y-pr.y,pl.z-pr.z);
+      _mHand.multiply(gunOffset);
+    }
+    if(gunAim<=0.001){
+      gunMesh.matrix.copy(_mHand);
+    }else{
+      // 摆正模式：枪跟随持枪手关节位置，朝向固定为水平朝前（后坐时枪口绕握把上跳）
+      _mFix.makeTranslation(animPivots[hb].x,animPivots[hb].y,animPivots[hb].z);
+      if(gunRecoil>0.001)_mFix.multiply(_rcM.makeRotationX(-0.075*gunRecoil));
+      _mFix.multiply(gunFixRot);
+      if(gunAim>=0.999){
+        gunMesh.matrix.copy(_mFix);
+      }else{
+        _mHand.decompose(_gp,_gq,_gs);_mFix.decompose(_gp2,_gq2,_gs2);
+        _gp.lerp(_gp2,gunAim);_gq.slerp(_gq2,gunAim);_gs.set(1,1,1);
+        gunMesh.matrix.compose(_gp,_gq,_gs);
+      }
+    }
     gunMesh.matrixWorldNeedsUpdate=true;
   }
+  var gunRecoil=0,_rcM=new T.Matrix4();
+  function setGunHand(h){gunHand=h==='L'?'L':'R';updateGun()}
+  function setGunAim(v){gunAim=Math.max(0,Math.min(1,v||0));updateGun()}
+  function setGunRecoil(v){gunRecoil=Math.max(0,Math.min(1,v||0));updateGun()}
   gunMesh.userData.recoil=0;
 
   // ---- 姿态控制 ----
@@ -6708,24 +6778,26 @@ window.__buildRig = function(THREE, variant){
   root.userData.soleRestY=soleRestY;
 
   function measureGun(detail){
-    var hb=B['RArmHand'];if(hb==null)return null;
+    if(B[gunBoneName()]==null)return null;
+    // 与渲染完全一致：直接用 gunMesh.matrix（含持枪手偏移），不再假设固定右手。
+    var ge=gunMesh.matrix.elements;
     var mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
     for(var vi=0;vi<g.p.length/3;vi++){
-      var x=g.p[vi*3],y=g.p[vi*3+1],z=g.p[vi*3+2],off=hb*16,v=[0,0,0];
-      v[0]=boneMats[off]*x+boneMats[off+4]*y+boneMats[off+8]*z+boneMats[off+12];
-      v[1]=boneMats[off+1]*x+boneMats[off+5]*y+boneMats[off+9]*z+boneMats[off+13];
-      v[2]=boneMats[off+2]*x+boneMats[off+6]*y+boneMats[off+10]*z+boneMats[off+14];
+      var x=g.p[vi*3],y=g.p[vi*3+1],z=g.p[vi*3+2],v=[0,0,0];
+      v[0]=ge[0]*x+ge[4]*y+ge[8]*z+ge[12];
+      v[1]=ge[1]*x+ge[5]*y+ge[9]*z+ge[13];
+      v[2]=ge[2]*x+ge[6]*y+ge[10]*z+ge[14];
       for(var k=0;k<3;k++){mn[k]=Math.min(mn[k],v[k]);mx[k]=Math.max(mx[k],v[k]);}
     }
-    var out={min:mn,max:mx,count:g.p.length/3};
+    var out={min:mn,max:mx,count:g.p.length/3,hand:gunHand};
     if(detail){
       // 可选验证数据：枪尾/枪口中心，不影响常规逐帧测量开销。
       var rear=[0,0,0],front=[0,0,0],high=[0,0,0],rn=0,fn=0,hn=0;
       for(var dj=0;dj<g.p.length/3;dj++){
         var dx=g.p[dj*3],dy=g.p[dj*3+1],dz=g.p[dj*3+2],dv=[0,0,0];
-        dv[0]=boneMats[off]*dx+boneMats[off+4]*dy+boneMats[off+8]*dz+boneMats[off+12];
-        dv[1]=boneMats[off+1]*dx+boneMats[off+5]*dy+boneMats[off+9]*dz+boneMats[off+13];
-        dv[2]=boneMats[off+2]*dx+boneMats[off+6]*dy+boneMats[off+10]*dz+boneMats[off+14];
+        dv[0]=ge[0]*dx+ge[4]*dy+ge[8]*dz+ge[12];
+        dv[1]=ge[1]*dx+ge[5]*dy+ge[9]*dz+ge[13];
+        dv[2]=ge[2]*dx+ge[6]*dy+ge[10]*dz+ge[14];
         var bucket=dv[2]<mn[2]+.07?rear:dv[2]>mx[2]-.07?front:null;
         if(bucket){for(var dk=0;dk<3;dk++)bucket[dk]+=dv[dk];if(bucket===rear)rn++;else fn++;}
         if(dv[1]>mx[1]-.05){for(var hk=0;hk<3;hk++)high[hk]+=dv[hk];hn++;}
@@ -6745,6 +6817,10 @@ window.__buildRig = function(THREE, variant){
     setAngles:setAngles, updateBones:updateBones,
     boneUniform:boneUniform,
     setFootLift:function(){}, // 兼容旧调用；抬脚由真实骨骼层级自然产生
+    setGunHand:setGunHand,
+    getGunHand:function(){return gunHand},
+    setGunAim:setGunAim,
+    setGunRecoil:setGunRecoil,
     setHideArms:function(v){hideUniform.value=v?1:0;},
     getBoneMatrix:function(name){var bi=B[name];return bi==null?null:worldBones[bi].clone()},
     getJoint:function(name){var bi=B[name];return bi==null?null:animPivots[bi].clone()},
@@ -6808,17 +6884,23 @@ window.__rigPose = function(rig, opts){
   A.Spine3={x:br*0.5+0.025*run,z:0};
   A.NeckHead={x:-0.10*run+0.012*shoot-0.035*jump,z:0};
   var freeArm=(1-aim)*jump;
-  A.RArmCollarbone={x:-0.75*aim-0.035*shoot-0.08*freeArm};
-  A.LArmCollarbone={x:-0.1872349676*aim-0.035*shoot-0.08*freeArm};
-  // 右臂：枪托尾端贴合右肩前方，枪身略向画面左侧收拢；右手腕保持扳机握把。
-  A.RArmUpper1={x:0.2148150441*aim,y:-0.5244337182*aim,z:-0.9469220969*aim};
-  A.RArmForearm1={x:-0.7058085572*aim,z:0.4345246739*aim};
-  A.RArmHand={x:0.6363177214*aim-0.035*shoot,y:0.4126602107*aim,z:-0.3078263899*aim};
-  // 左臂同步后收，左手腕托在护木下缘，肘部自然向下弯曲。
-  A.LArmUpper1={x:-0.3170641819*aim,y:-0.0593547175*aim,z:-0.8617130981*aim};
-  A.LArmForearm1={x:-0.3457356612*aim,z:0.2064892685*aim};
+  // 标准双手据枪（角度由骨骼关节位置数值求解）：
+  // 枪托抵右肩窝、枪管水平指向正前方；右手握把、左手托护木、左肘收于胸前；
+  // 右上臂贴身不外张。枪身朝向由 rig.setGunAim(1) 摆正，不会随手腕歪斜。
+  var sw=0.05*move*Math.sin(ph)*(1-run);
+  A.RArmCollarbone={x:-0.4571-0.08*freeArm};
+  A.RArmUpper1={x:0.2734+sw,y:-1.1526,z:-0.2577};
+  A.RArmForearm1={x:-0.5379,z:0.0886};
+  A.RArmHand={x:0.3836,y:0.7565,z:-0.8990};
+  A.LArmCollarbone={x:-0.3033};
+  A.LArmUpper1={x:-0.0639,y:0.4375,z:-0.3617};
+  A.LArmForearm1={x:-0.4941,z:0.1072};
+  A.LArmHand={x:0,y:0,z:0};
 
   rig.setAngles(A);
+  if(rig.setGunHand)rig.setGunHand('R');
+  if(rig.setGunAim)rig.setGunAim(1);
+  if(rig.setGunRecoil)rig.setGunRecoil(shoot);
 
   // 由实际关节位置计算重心高度：较低的一只脚保持站立鞋底高度，另一脚自然抬起。
   // 冲跑加入短暂腾空；跳跃由外部高度驱动，此处只收腿，不把脚重新拉回地面。
