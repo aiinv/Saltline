@@ -6707,7 +6707,7 @@ window.__buildRig = function(THREE, variant){
   var soleRestY=Math.min(measureSole('L').minY,measureSole('R').minY);
   root.userData.soleRestY=soleRestY;
 
-  function measureGun(){
+  function measureGun(detail){
     var hb=B['RArmHand'];if(hb==null)return null;
     var mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
     for(var vi=0;vi<g.p.length/3;vi++){
@@ -6717,7 +6717,24 @@ window.__buildRig = function(THREE, variant){
       v[2]=boneMats[off+2]*x+boneMats[off+6]*y+boneMats[off+10]*z+boneMats[off+14];
       for(var k=0;k<3;k++){mn[k]=Math.min(mn[k],v[k]);mx[k]=Math.max(mx[k],v[k]);}
     }
-    return {min:mn,max:mx,count:g.p.length/3};
+    var out={min:mn,max:mx,count:g.p.length/3};
+    if(detail){
+      // 可选验证数据：枪尾/枪口中心，不影响常规逐帧测量开销。
+      var rear=[0,0,0],front=[0,0,0],high=[0,0,0],rn=0,fn=0,hn=0;
+      for(var dj=0;dj<g.p.length/3;dj++){
+        var dx=g.p[dj*3],dy=g.p[dj*3+1],dz=g.p[dj*3+2],dv=[0,0,0];
+        dv[0]=boneMats[off]*dx+boneMats[off+4]*dy+boneMats[off+8]*dz+boneMats[off+12];
+        dv[1]=boneMats[off+1]*dx+boneMats[off+5]*dy+boneMats[off+9]*dz+boneMats[off+13];
+        dv[2]=boneMats[off+2]*dx+boneMats[off+6]*dy+boneMats[off+10]*dz+boneMats[off+14];
+        var bucket=dv[2]<mn[2]+.07?rear:dv[2]>mx[2]-.07?front:null;
+        if(bucket){for(var dk=0;dk<3;dk++)bucket[dk]+=dv[dk];if(bucket===rear)rn++;else fn++;}
+        if(dv[1]>mx[1]-.05){for(var hk=0;hk<3;hk++)high[hk]+=dv[hk];hn++;}
+      }
+      out.stock=rn?rear.map(function(v){return v/rn}):null;
+      out.muzzle=fn?front.map(function(v){return v/fn}):null;
+      out.top=hn?high.map(function(v){return v/hn}):null;
+    }
+    return out;
   }
 
   root.userData.soldierGLB=true;
@@ -6792,14 +6809,14 @@ window.__rigPose = function(rig, opts){
   A.NeckHead={x:-0.10*run+0.012*shoot-0.035*jump,z:0};
   var freeArm=(1-aim)*jump;
   A.RArmCollarbone={x:-0.75*aim-0.035*shoot-0.08*freeArm};
-  A.LArmCollarbone={x:-0.4663595*aim-0.035*shoot-0.08*freeArm};
-  // 右臂：肩、肘、腕共同把枪托收回肩前；右手腕对应扳机握把。
-  A.RArmUpper1={x:-0.2486945*aim,y:-0.3252959*aim,z:-0.6261438*aim};
-  A.RArmForearm1={x:-0.2038223*aim,z:0.3339873*aim};
-  A.RArmHand={x:0.8904541*aim-0.035*shoot,y:0.2647416*aim,z:-0.4974191*aim};
-  // 左臂：手腕落在护木下缘，肘部向下弯曲；不是与右手并排抓住握把。
-  A.LArmUpper1={x:-0.2000883*aim,y:-0.0127135*aim,z:-0.7306427*aim};
-  A.LArmForearm1={x:-0.1025749*aim,z:0.55*aim};
+  A.LArmCollarbone={x:-0.1872349676*aim-0.035*shoot-0.08*freeArm};
+  // 右臂：枪托尾端贴合右肩前方，枪身略向画面左侧收拢；右手腕保持扳机握把。
+  A.RArmUpper1={x:0.2148150441*aim,y:-0.5244337182*aim,z:-0.9469220969*aim};
+  A.RArmForearm1={x:-0.7058085572*aim,z:0.4345246739*aim};
+  A.RArmHand={x:0.6363177214*aim-0.035*shoot,y:0.4126602107*aim,z:-0.3078263899*aim};
+  // 左臂同步后收，左手腕托在护木下缘，肘部自然向下弯曲。
+  A.LArmUpper1={x:-0.3170641819*aim,y:-0.0593547175*aim,z:-0.8617130981*aim};
+  A.LArmForearm1={x:-0.3457356612*aim,z:0.2064892685*aim};
 
   rig.setAngles(A);
 
