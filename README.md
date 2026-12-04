@@ -38,7 +38,6 @@ https://aiinv.github.io/Saltline/?show=player&char=buddy&ppose=walk
 直接在地址后拼接参数即可进入对应人物与姿态，例如：
 
 ```
-https://aiinv.github.io/Saltline/?show=player&char=buddy&ppose=walk
 https://aiinv.github.io/Saltline/?show=player&char=player&ppose=aim
 ```
 
