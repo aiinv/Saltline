@@ -7763,7 +7763,7 @@ errors ${window.__errors.length}${window.__errors.length?`
           v.set((pa.getX(a)+pa.getX(b)+pa.getX(c))/3,
                 (pa.getY(a)+pa.getY(b)+pa.getY(c))/3,
                 (pa.getZ(a)+pa.getZ(b)+pa.getZ(c))/3).applyMatrix4(mat);
-          if(v.x>25.15&&v.x<27.45&&v.z>-3.45&&v.z<-0.9&&v.y>0.02&&v.y<1.7){hit++;continue}
+          if(v.x>24.30&&v.x<27.60&&v.z>-4.40&&v.z<-0.50&&v.y>-0.60&&v.y<2.50){hit++;continue}
           keep.push(a,b,c);
         }
         if(!hit)return null;
@@ -7786,7 +7786,7 @@ errors ${window.__errors.length}${window.__errors.length?`
             var base=e.origin;
             if(!base.boundingBox)base.computeBoundingBox();
             var bb=base.boundingBox.clone().applyMatrix4(o.matrixWorld);
-            if(!bb||bb.max.x<25.15||bb.min.x>27.45||bb.max.z<-3.45||bb.min.z>-0.9)e.clip=null;
+            if(!bb||bb.max.x<24.30||bb.min.x>27.60||bb.max.z<-4.40||bb.min.z>-0.50)e.clip=null;
             else e.clip=makeClip(base,o.matrixWorld,T);
           }
           if(e.clip&&o.geometry!==e.clip)o.geometry=e.clip;
