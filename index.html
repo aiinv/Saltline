@@ -7750,34 +7750,52 @@ errors ${window.__errors.length}${window.__errors.length?`
       G.game.menus.show("title");
     }).catch(function(e){window.__LM.stage2=0;window.__mapErr=String(e&&e.stack||e);G.game.menus.show("title")});
 
-    /* v60：删除小船北侧与红色货箱穿插的蓝色金属网框（护笼）
-       网框实际位置 x≈19.5~21.7、z≈21.8~23.0、高 1.3m，与红色货箱（z 到 23）重叠。
-       只裁该区域内的网片/蓝漆/镀锌管三角面，y 下限 0.12 保护地面。 */
-    (function removeBoatMeshCage(){
-      var timer=setInterval(function(){
+    /* v61：第二关小船北侧的蓝色金属网框与红色货箱穿模 → 只在第二关隐藏该网框。
+       两级共用同一份合并几何，因此先把原始几何缓存下来，进二关换裁好的副本、回一关换回原几何。 */
+    (function lv2MeshCage(){
+      var cache=new WeakMap(),lastLvl=null,lastRun=0;
+      function makeClip(geo,mat,T){
+        var pa=geo.attributes.position,idx=geo.index;
+        if(!pa)return null;
+        var n3=idx?idx.count/3:pa.count/3,keep=[],v=new T.Vector3(),hit=0;
+        for(var t=0;t<n3;t++){
+          var a=idx?idx.getX(t*3):t*3,b=idx?idx.getX(t*3+1):t*3+1,c=idx?idx.getX(t*3+2):t*3+2;
+          v.set((pa.getX(a)+pa.getX(b)+pa.getX(c))/3,
+                (pa.getY(a)+pa.getY(b)+pa.getY(c))/3,
+                (pa.getZ(a)+pa.getZ(b)+pa.getZ(c))/3).applyMatrix4(mat);
+          if(v.x>25.15&&v.x<27.45&&v.z>-3.45&&v.z<-0.9&&v.y>0.02&&v.y<1.7){hit++;continue}
+          keep.push(a,b,c);
+        }
+        if(!hit)return null;
+        var g2=geo.clone();g2.setIndex(keep);g2.index.needsUpdate=true;g2.computeBoundingSphere();
+        return g2;
+      }
+      function apply(){
         var G=window.__G;
-        if(!window.__mapsReady||!G||!G.scene)return;
-        clearInterval(timer);
-        var T=G.THREE,removed=0;
+        if(!G||!G.scene||!window.__mapsReady)return;
+        var T=G.THREE,lvl=window.__campaignLevel===2?2:1;
         G.scene.traverse(function(o){
           if(!o.isMesh||!o.geometry||!o.material)return;
-          var nm=String(o.material.name||'').toLowerCase();
-          var cage=nm.indexOf('chain')>=0||nm.indexOf('blue')>=0||nm.indexOf('galv')>=0;
-          if(!cage)return;
-          var geo=o.geometry,pa=geo.attributes.position;
-          if(!pa)return;
-          o.updateWorldMatrix(true,false);
-          var idx=geo.index,n3=idx?idx.count/3:pa.count/3,keep=[],v=new T.Vector3(),hitHere=0;
-          for(var t=0;t<n3;t++){
-            var a=idx?idx.getX(t*3):t*3,b=idx?idx.getX(t*3+1):t*3+1,c=idx?idx.getX(t*3+2):t*3+2;
-            v.set((pa.getX(a)+pa.getX(b)+pa.getX(c))/3,(pa.getY(a)+pa.getY(b)+pa.getY(c))/3,(pa.getZ(a)+pa.getZ(b)+pa.getZ(c))/3).applyMatrix4(o.matrixWorld);
-            if(v.x>18.8&&v.x<22.4&&v.z>21.1&&v.z<23.5&&v.y>0.12&&v.y<1.75){hitHere++;continue}
-            keep.push(a,b,c);
+          var nm=String(o.material.name||"").toLowerCase();
+          if(nm.indexOf("chain")<0&&nm.indexOf("blue")<0&&nm.indexOf("galv")<0)return;
+          var e=cache.get(o);
+          if(!e){e={origin:o.geometry,clip:undefined};cache.set(o,e)}
+          if(lvl!==2){ if(o.geometry!==e.origin)o.geometry=e.origin; return }
+          if(e.clip===undefined){
+            o.updateWorldMatrix(true,false);
+            var base=e.origin;
+            if(!base.boundingBox)base.computeBoundingBox();
+            var bb=base.boundingBox.clone().applyMatrix4(o.matrixWorld);
+            if(!bb||bb.max.x<25.15||bb.min.x>27.45||bb.max.z<-3.45||bb.min.z>-0.9)e.clip=null;
+            else e.clip=makeClip(base,o.matrixWorld,T);
           }
-          if(hitHere){geo.setIndex(keep);geo.index.needsUpdate=true;geo.computeBoundingSphere();removed+=hitHere}
+          if(e.clip&&o.geometry!==e.clip)o.geometry=e.clip;
         });
-        window.__cageRemoved=removed;
-      },400);
+      }
+      setInterval(function(){
+        var lvl=window.__campaignLevel,now=Date.now();
+        if(lvl!==lastLvl||now-lastRun>2500){lastLvl=lvl;lastRun=now;try{apply()}catch(e){}}
+      },600);
     })();
 
     /* ================= v41 撤离艇驾驶（重写 / v47 修复岸边穿模） =================
